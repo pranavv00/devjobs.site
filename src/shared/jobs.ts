@@ -33,6 +33,43 @@ export interface Job extends JobSummary {
   allowSyndication?: boolean;
   salaryDetails?: { min?: number; max?: number; currency: string; period: string };
 }
+/** Explicit selection keeps rich source metadata and full descriptions off listing payloads. */
+export function toSummary(job: JobSummary): JobSummary {
+  const {
+    id,
+    slug,
+    title,
+    company,
+    url,
+    source,
+    posted_at,
+    dateKind,
+    salary,
+    location,
+    tags,
+    excerpt,
+    experience,
+    employmentType,
+    archived,
+  } = job;
+  return {
+    id,
+    slug,
+    title,
+    company,
+    url,
+    source,
+    posted_at,
+    ...(dateKind ? { dateKind } : {}),
+    salary,
+    location,
+    tags,
+    excerpt,
+    experience,
+    employmentType,
+    archived,
+  };
+}
 export const DAY = 86_400_000;
 export const MAX_JOB_AGE_DAYS = 30;
 export const SKILLS = [

@@ -6,11 +6,19 @@
     "node": ">=22.12.0"
   },
   "scripts": {
+    "data": "tsx scripts/build-job-data.ts",
+    "predev": "npm run data",
     "dev": "next dev --webpack",
+    "prebuild": "npm run data",
     "build": "next build --webpack",
     "start": "next start",
+    "build:cloudflare": "opennextjs-cloudflare build && tsx scripts/stage-cloudflare-assets.ts",
+    "preview:cloudflare": "npm run build:cloudflare && wrangler dev",
+    "deploy:cloudflare": "npm run build:cloudflare && wrangler deploy",
     "lint": "eslint . --max-warnings=0",
+    "pretypecheck": "npm run data",
     "typecheck": "tsc --noEmit",
+    "pretest": "npm run data",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:browser": "playwright test",
     "check": "npm run lint && npm run typecheck && npm test",
@@ -20,9 +28,10 @@
     "verify:build": "python3 scripts/verify_build.py"
   },
   "dependencies": {
+    "@opennextjs/cloudflare": "^1.20.19",
     "@vercel/analytics": "^2.0.1",
     "lucide-react": "^1.17.0",
-    "next": "^16.3.4",
+    "next": "^16.4.6",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
   },
@@ -33,10 +42,11 @@
     "@types/react-dom": "19.2.3",
     "axe-core": "4.13.0",
     "eslint": "9.39.5",
-    "eslint-config-next": "16.3.4",
+    "eslint-config-next": "^16.4.6",
     "prettier": "3.9.4",
     "tsx": "4.21.0",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "wrangler": "^4.169.1"
   },
   "overrides": {
     "postcss": "^8.5.28"

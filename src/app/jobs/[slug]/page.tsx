@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { pageMetadata } from '@/lib/metadata';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { findJob, getActiveJobs, toSummary } from '@/shared/data';
+import { findJob, getActiveJobs, loadJob, toSummary } from '@/shared/catalog';
 import { breadcrumbSchema, jobSchema, serializeJsonLd } from '@/shared/seo';
 import JobDetails from '@/shared/JobDetails';
 import JobCard from '@/shared/JobCard';
@@ -33,9 +33,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 export default async function JobPage({ params }: Props) {
   const { slug } = await params,
-    job = findJob(slug);
-  if (!job) notFound();
-  if (slug !== job.slug) permanentRedirect(`/jobs/${job.slug}`);
+    listing = findJob(slug);
+  if (!listing) notFound();
+  if (slug !== listing.slug) permanentRedirect(`/jobs/${listing.slug}`);
+  const job = await loadJob(listing);
   const related = relatedJobs(job, getActiveJobs().map(toSummary));
   const structuredData = [
     breadcrumbSchema([

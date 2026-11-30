@@ -1,4 +1,43 @@
-export function Privacy() {
+import type { AnalyticsProvider } from './site-analytics';
+
+const externalLink = { target: '_blank', rel: 'noopener noreferrer' } as const;
+
+function UsageAnalytics({ provider }: { provider: AnalyticsProvider }) {
+  if (provider === 'none') return <p>DevJobs does not currently run usage analytics.</p>;
+  if (provider === 'cloudflare') {
+    return (
+      <p>
+        Cloudflare Web Analytics counts page visits, including the page, referring site, device, and
+        country. It does not use cookies. DevJobs loads it only on pages whose address contains no
+        search parameters, and not on the job directory, where searches update the address. It
+        reports only the page you opened, not later in-page navigation, so your search text is never
+        sent. Referring addresses from DevJobs pages include only the site name. DevJobs honors the
+        browser’s Do Not Track setting for these analytics. Read{' '}
+        <a href="https://www.cloudflare.com/privacypolicy/" {...externalLink}>
+          Cloudflare’s privacy policy
+        </a>{' '}
+        for more information.
+      </p>
+    );
+  }
+  return (
+    <p>
+      Vercel Web Analytics collects information about visits, such as the page, referring site,
+      device, and country. Search parameters and URL fragments are removed from analytics events
+      before sending. When engagement analytics is enabled, DevJobs also records actions such as
+      searching, saving a job, and opening an application link. These events do not include your
+      search text, saved skills, application materials, or the destination URL. A saved-job event
+      records the action and source board, not your shortlist. DevJobs honors the browser’s Do Not
+      Track setting for these analytics. Read{' '}
+      <a href="https://vercel.com/docs/analytics/privacy-policy" {...externalLink}>
+        Vercel’s analytics privacy documentation
+      </a>{' '}
+      for more information.
+    </p>
+  );
+}
+
+export function Privacy({ analytics = 'vercel' }: { analytics?: AnalyticsProvider }) {
   return (
     <article className="prose-page">
       <p className="eyebrow">Your browser. Your shortlist.</p>
@@ -16,27 +55,10 @@ export function Privacy() {
         Like other websites, opening DevJobs sends requests to its hosting provider. Those requests
         can include an IP address, browser information, and the page address. Search filters are
         included in the URL so they can be shared; avoid putting private information into searches
-        or shared links. DevJobs uses Vercel Web Analytics to understand page visits and improve the
-        site. Search parameters and URL fragments are removed from analytics events before sending.
-        DevJobs does not load advertising scripts.
+        or shared links. DevJobs does not load advertising scripts.
       </p>
       <h2>Usage analytics</h2>
-      <p>
-        Vercel Web Analytics collects information about visits, such as the page, referring site,
-        device, and country. When engagement analytics is enabled, DevJobs also records actions such
-        as searching, saving a job, and opening an application link. These events do not include
-        your search text, saved skills, application materials, or the destination URL. A saved-job
-        event records the action and source board, not your shortlist. DevJobs honors the browser’s
-        Do Not Track setting for these analytics. Read{' '}
-        <a
-          href="https://vercel.com/docs/analytics/privacy-policy"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Vercel’s analytics privacy documentation
-        </a>{' '}
-        for more information.
-      </p>
+      <UsageAnalytics provider={analytics} />
       <h2>External websites</h2>
       <p>
         Job applications take place on external job boards or employer websites. Their privacy

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { pageMetadata } from '@/lib/metadata';
-import { getActiveJobs, toSummary } from '@/shared/data';
+import { getActiveJobs, toSummary } from '@/shared/catalog';
 import { filterJobs, filtersFromParams, filtersToParams } from '@/shared/jobs';
 import { paginate } from '@/shared/pagination';
 import JobSearch from '@/app/components/JobSearch';

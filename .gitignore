@@ -39,3 +39,12 @@ yarn-error.log*
 playwright-report/
 test-results/
 scrape-report.json
+
+# Generated job data (scripts/build-job-data.ts)
+src/generated/
+
+# Cloudflare / OpenNext
+.open-next/
+.wrangler/
+.dev.vars*
+!.dev.vars.example

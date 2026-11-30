@@ -98,10 +98,11 @@ export function collectionSchema(name: string, path: string, jobs: JobSummary[])
     },
   };
 }
+export const RSS_ITEM_LIMIT = 100;
 export function rssFeed(jobs: Job[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>DevJobs — Remote developer jobs</title><link>${SITE_URL}</link><description>${escapeXml(SITE_DESCRIPTION)}</description><language>en-us</language><atom:link href="${SITE_URL}/feed.xml" rel="self" type="application/rss+xml"/>${jobs
     .filter((job) => !job.archived && canSyndicate(job))
-    .slice(0, 100)
+    .slice(0, RSS_ITEM_LIMIT)
     .map((job) => {
       const url = escapeXml(absoluteUrl(`/jobs/${generateJobSlug(job)}`));
       return `<item><title>${escapeXml(`${job.title} at ${job.company}`)}</title><link>${url}</link><guid isPermaLink="true">${url}</guid>${job.posted_at ? `<pubDate>${new Date(job.posted_at).toUTCString()}</pubDate>` : ''}<description>${escapeXml(job.description)}</description></item>`;

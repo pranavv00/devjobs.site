@@ -10,3 +10,6 @@ next-env.d.ts
 playwright-report
 test-results
 public/og-image.svg
+src/generated
+.open-next
+.wrangler

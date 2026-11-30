@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { pageMetadata } from '@/lib/metadata';
 import { notFound } from 'next/navigation';
-import { getActiveJobs, toSummary } from '@/shared/data';
+import { getActiveJobs, toSummary } from '@/shared/catalog';
 import { DEFAULT_FILTERS, filterJobs } from '@/shared/jobs';
 import { CATEGORIES, breadcrumbSchema, collectionSchema, serializeJsonLd } from '@/shared/seo';
 import JobCard from '@/shared/JobCard';

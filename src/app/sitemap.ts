@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { getActiveJobs, toSummary } from '@/shared/data';
+import { getActiveJobs, toSummary } from '@/shared/catalog';
 import { CATEGORIES, absoluteUrl } from '@/shared/seo';
 import { DEFAULT_FILTERS, filterJobs } from '@/shared/jobs';
 export const revalidate = 3600;

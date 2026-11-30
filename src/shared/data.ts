@@ -9,8 +9,9 @@ import {
   matchesTerm,
   stableId,
   type Job,
-  type JobSummary,
 } from './jobs';
+
+export { toSummary } from './jobs';
 
 const string = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 const record = (value: unknown): Record<string, unknown> =>
@@ -235,43 +236,6 @@ export function getAllJobs(): Job[] {
 }
 export function getActiveJobs(): Job[] {
   return getAllJobs().filter((job) => !job.archived);
-}
-export function toSummary(job: Job): JobSummary {
-  // Explicit selection keeps rich source metadata and full descriptions off listing payloads.
-  const {
-    id,
-    slug,
-    title,
-    company,
-    url,
-    source,
-    posted_at,
-    dateKind,
-    salary,
-    location,
-    tags,
-    excerpt,
-    experience,
-    employmentType,
-    archived,
-  } = job;
-  return {
-    id,
-    slug,
-    title,
-    company,
-    url,
-    source,
-    posted_at,
-    ...(dateKind ? { dateKind } : {}),
-    salary,
-    location,
-    tags,
-    excerpt,
-    experience,
-    employmentType,
-    archived,
-  };
 }
 export function findJob(slug: string): Job | undefined {
   return (

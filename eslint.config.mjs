@@ -8,6 +8,9 @@ export default defineConfig([
   { rules: { '@next/next/no-html-link-for-pages': 'off' } },
   globalIgnores([
     '.next/**',
+    '.open-next/**',
+    '.wrangler/**',
+    'src/generated/**',
     'astro-app/**',
     'scratch/**',
     'test-results/**',

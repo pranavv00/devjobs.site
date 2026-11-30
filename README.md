@@ -22,10 +22,10 @@
 - **Smart filtering** — Filter by location, experience level, employment type, salary disclosure, source board, posting date, and sort order. All filters are URL-shareable and work without JavaScript.
 - **Server-side pagination** — The homepage serves 12 listings at a time; the full directory paginates on the server with bounded payloads (~7 KB vs. ~1.8 MB for the full snapshot).
 - **Application tracker** — Save jobs, set statuses (saved → applied → interviewing → offer), drag to reorder, and export your shortlist to CSV. Everything stays in your browser's local storage — no account needed.
-- **Skill matching** — Enter your tech stack and get a match percentage for every listing, powered by word-boundary matching that won't confuse "Java" with "JavaScript."
+- **Skill matching** — Enter your tech stack and get a match percentage for every listing, powered by word-boundary matching that won't confuse "Java" with "JavaScript." Matching runs in the browser; listings are downloaded only once you add a skill.
 - **Related jobs** — Job detail pages suggest up to 3 related roles based on skill and role-term overlap, with deduplication and recency ranking.
 - **SEO-optimized** — Server-rendered pages, `JobPosting` structured data (with geographic eligibility), breadcrumbs, RSS feed, XML sitemap, Open Graph/Twitter cards, and category landing pages.
-- **Privacy-first analytics** — Vercel Web Analytics with URL sanitization, Do Not Track support, and opt-in engagement events that never transmit search text, saved skills, or destination URLs.
+- **Privacy-first analytics** — Vercel Web Analytics (on Vercel) with URL sanitization and opt-in engagement events, or Cloudflare Web Analytics (elsewhere) loaded only on URLs that cannot contain search text. Both honor Do Not Track and never transmit search text, saved skills, or destination URLs.
 - **Accessible** — Skip-to-content link, ARIA landmarks and labels, focus-visible styles, reduced-motion support, and automated axe accessibility testing.
 - **Dual frontend** — Primary Next.js app with ISR, plus an optional Astro static site sharing the same components, styles, and data.
 
@@ -39,7 +39,7 @@
 | **Data pipeline** | Python 3.12 scraper with 8 source adapters, atomic JSON writes                         |
 | **Testing**       | Node.js test runner, [Playwright](https://playwright.dev) (browser), Python `unittest` |
 | **CI/CD**         | GitHub Actions — quality checks on push/PR, scheduled scraping at 00:00/12:00 UTC      |
-| **Analytics**     | [Vercel Web Analytics](https://vercel.com/analytics) (opt-in engagement events)        |
+| **Analytics**     | [Vercel Web Analytics](https://vercel.com/analytics) or Cloudflare Web Analytics       |
 | **Hosting**       | [Vercel](https://vercel.com) (primary), [Railway](https://railway.com) (supported)     |
 
 ## Getting Started
@@ -102,7 +102,7 @@ devjobs.site/
 │   │   │   ├── page.tsx          # Directory — server-filtered, paginated
 │   │   │   └── [slug]/page.tsx   # Job detail — ISR, structured data, related jobs
 │   │   ├── q/[keyword]/page.tsx  # Category landing pages (React, Python, etc.)
-│   │   ├── matches/page.tsx      # Skill matching (client-side)
+│   │   ├── matches/page.tsx      # Skill matching (client-side; data from matches/jobs.json)
 │   │   ├── saved/page.tsx        # Application tracker board
 │   │   ├── api/jobs/route.ts     # Public REST API
 │   │   ├── feed.xml/route.ts     # RSS 2.0 feed
@@ -284,11 +284,27 @@ npm ci && npm run build
 
 Uses `npm run start` with `/` as the health check endpoint. See `railway.json`.
 
+### Cloudflare Workers
+
+Built with the [OpenNext Cloudflare adapter](https://opennext.js.org/cloudflare) (`wrangler.jsonc`, `open-next.config.ts`). In **Workers & Pages → devjobs-site → Settings → Build**:
+
+| Setting        | Value                      |
+| -------------- | -------------------------- |
+| Build command  | `npm run build:cloudflare` |
+| Deploy command | `npx wrangler deploy`      |
+
+Locally: `npm run preview:cloudflare` (runs in `workerd`) or `npm run deploy:cloudflare`.
+
+**Analytics:** Vercel Web Analytics only works on Vercel. Create a site under **Analytics & Logs → Web Analytics** in Cloudflare, then add its token as the build variable `NEXT_PUBLIC_CF_WEB_ANALYTICS_TOKEN` (**Settings → Build → Variables and secrets**). Don't also turn on Cloudflare's automatic beacon injection: it would double-count and bypass the search-text safeguards.
+
+**Why the job data is split:** `src/lib/jobs.json` is ~45 MB, mostly descriptions, which is far over the Worker size limit (3 MB free / 10 MB paid, gzipped). `npm run data` (run automatically before `dev`, `build`, `typecheck`, and `test`) writes a ~4 MB listing index that is bundled, plus 25-job detail chunks that only the job page and RSS feed read on demand. Node hosts read chunks from disk; on Cloudflare they are staged under `cdn-cgi/`, which only the Worker's `ASSETS` binding can read. Prerendered pages are served from static assets (no R2/KV needed) because the data only changes on redeploy.
+
 ### Environment Variables
 
 | Variable                                  | Required | Description                                                                                                   |
 | ----------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
 | `NEXT_PUBLIC_ENABLE_ENGAGEMENT_ANALYTICS` | No       | Set to `true` to enable custom interaction events (requires Vercel plan with custom events). Default: `false` |
+| `NEXT_PUBLIC_CF_WEB_ANALYTICS_TOKEN`      | No       | Cloudflare Web Analytics site token. When set, replaces Vercel Web Analytics. Build-time variable.            |
 
 ### Post-Deployment Checklist
 

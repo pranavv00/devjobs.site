@@ -1,4 +1,4 @@
-import { getActiveJobs, toSummary } from '@/shared/data';
+import { getActiveJobs, toSummary } from '@/shared/catalog';
 import { filterJobs, filtersFromParams } from '@/shared/jobs';
 import { canSyndicate } from '@/shared/sources';
 export function GET(request: Request) {

@@ -1,5 +1,5 @@
 import { pageMetadata } from '@/lib/metadata';
-import { getActiveJobs, toSummary } from '@/shared/data';
+import { getActiveJobs, toSummary } from '@/shared/catalog';
 import { collectionSchema, serializeJsonLd, siteSchema } from '@/shared/seo';
 import Hero from '@/shared/Hero';
 import JobCard from '@/shared/JobCard';

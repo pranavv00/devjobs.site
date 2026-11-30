@@ -4,6 +4,7 @@ import Navigation from '@/shared/Navigation';
 import SiteFooter from '@/shared/SiteFooter';
 import { SITE_URL, SITE_DESCRIPTION, absoluteUrl } from '@/shared/seo';
 import SiteAnalytics from './components/SiteAnalytics';
+import { analyticsProvider } from '@/shared/site-analytics';
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
@@ -53,7 +54,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {children}
         </main>
         <SiteFooter />
-        <SiteAnalytics />
+        <SiteAnalytics provider={analyticsProvider()} />
       </body>
     </html>
   );

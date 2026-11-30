@@ -2,8 +2,14 @@
 import { Analytics } from '@vercel/analytics/next';
 import { useEffect } from 'react';
 import { trackEvent } from '@/shared/analytics';
+import {
+  CLOUDFLARE_ANALYTICS_TOKEN,
+  CLOUDFLARE_BEACON_URL,
+  canLoadCloudflareBeacon,
+  type AnalyticsProvider,
+} from '@/shared/site-analytics';
 
-export default function SiteAnalytics() {
+export default function SiteAnalytics({ provider }: { provider: AnalyticsProvider }) {
   useEffect(() => {
     function onSubmit(event: SubmitEvent) {
       const form = event.target;
@@ -17,6 +23,19 @@ export default function SiteAnalytics() {
     document.addEventListener('submit', onSubmit);
     return () => document.removeEventListener('submit', onSubmit);
   }, []);
+  useEffect(() => {
+    if (provider !== 'cloudflare' || !canLoadCloudflareBeacon(location, navigator.doNotTrack)) {
+      return;
+    }
+    if (document.querySelector(`script[src="${CLOUDFLARE_BEACON_URL}"]`)) return;
+    const script = document.createElement('script');
+    script.defer = true;
+    script.src = CLOUDFLARE_BEACON_URL;
+    // spa: false stops it from following client-side navigation to URLs with search parameters.
+    script.dataset.cfBeacon = JSON.stringify({ token: CLOUDFLARE_ANALYTICS_TOKEN, spa: false });
+    document.body.append(script);
+  }, [provider]);
+  if (provider !== 'vercel') return null;
   return (
     <Analytics
       beforeSend={(event) => {
