@@ -10,7 +10,7 @@
     "predev": "npm run data",
     "dev": "next dev --webpack",
     "prebuild": "npm run data",
-    "build": "next build --webpack",
+    "build": "tsx scripts/build.ts",
     "start": "next start",
     "build:cloudflare": "opennextjs-cloudflare build && tsx scripts/stage-cloudflare-assets.ts",
     "preview:cloudflare": "npm run build:cloudflare && wrangler dev",
