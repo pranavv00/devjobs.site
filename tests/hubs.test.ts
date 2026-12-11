@@ -4,7 +4,7 @@ import { getActiveJobs, type IndexedJob } from '../src/shared/catalog';
 import { isIndexableJob } from '../src/shared/indexability';
 import { countryByCode } from '../src/shared/locations';
 import { canSyndicate } from '../src/shared/sources';
-import { CATEGORIES } from '../src/shared/seo';
+import { CATEGORIES, SITE_URL, absoluteUrl } from '../src/shared/seo';
 import { countryCounts, salaryStats } from '../src/shared/stats';
 import { isEngineeringRole } from '../src/shared/vocabulary';
 import {
@@ -348,6 +348,11 @@ test('feeds exist only for indexable single-facet pages and exclude non-syndicat
   for (const item of mixed.jobs.filter((entry) => !canSyndicate(entry)))
     assert.ok(!xml.includes(`/jobs/${item.slug}<`), `${item.slug} leaked into the feed`);
   assert.ok(xml.includes(`/feeds${mixed.path}.xml`), 'self link points at the page feed');
+  assert.ok(
+    xml.includes(`<link>${absoluteUrl(mixed.path)}</link>`),
+    'channel link points at the landing page',
+  );
+  assert.ok(!xml.includes(`<link>${SITE_URL}/</link>`), 'channel link is not the homepage');
   assert.equal(findFeedPage('/feeds/remote-jobs/not-a-page.xml'), undefined);
 });
 
