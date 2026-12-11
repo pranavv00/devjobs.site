@@ -31,7 +31,13 @@ export async function feedXml(page: HubPage): Promise<string> {
   // rssFeed writes the site-wide channel head; give the channel this page's title, link and self.
   const title = `DevJobs — ${pageNames(page).h1}`;
   return xml
-    .replace('<title>DevJobs — Remote developer jobs</title>', `<title>${escapeXml(title)}</title>`)
-    .replace(`<link>${SITE_URL}</link>`, `<link>${escapeXml(absoluteUrl(page.path))}</link>`)
-    .replace(`href="${SITE_URL}/feed.xml"`, `href="${escapeXml(absoluteUrl(feedPath(page)))}"`);
+    .replace(
+      '<title>DevJobs — Remote developer jobs</title>',
+      () => `<title>${escapeXml(title)}</title>`,
+    )
+    .replace(`<link>${SITE_URL}/</link>`, () => `<link>${escapeXml(absoluteUrl(page.path))}</link>`)
+    .replace(
+      `href="${SITE_URL}/feed.xml"`,
+      () => `href="${escapeXml(absoluteUrl(feedPath(page)))}"`,
+    );
 }
