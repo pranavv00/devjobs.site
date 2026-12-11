@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useSyncExternalStore } from 'react';
 import { generateJobSlug, stableId, type JobSummary } from './jobs';
+import { MAX_SKILL_LENGTH, MAX_SKILLS } from './skills';
 
 const EVENT = 'devjobs-storage';
 const STATUS_VALUES = ['saved', 'applied', 'interviewing', 'offer'] as const;
@@ -130,9 +131,9 @@ export function validateSkills(value: unknown): string[] {
           value
             .filter((s): s is string => typeof s === 'string')
             .map((s) => s.trim().toLowerCase())
-            .filter((s) => s.length > 0 && s.length <= 40),
+            .filter((s) => s.length > 0 && s.length <= MAX_SKILL_LENGTH),
         ),
-      ].slice(0, 20)
+      ].slice(0, MAX_SKILLS)
     : [];
 }
 function useStorageValue(key: StorageKey) {

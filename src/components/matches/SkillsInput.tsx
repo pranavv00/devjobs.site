@@ -2,11 +2,10 @@
 import { useId, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { useSkills } from '@/shared/storage';
+import { MAX_SKILLS, addSkills } from '@/shared/skills';
 import { Button } from '@/components/ui/Button';
 import { FieldError, TextInput } from '@/components/ui/Field';
 import styles from './Matches.module.css';
-
-const MAX = 20;
 
 /** Up to 20 skills, kept in this browser. Comma-separated input adds several at once. */
 export function SkillsInput() {
@@ -14,7 +13,7 @@ export function SkillsInput() {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const id = useId();
-  const full = skills.length >= MAX;
+  const full = skills.length >= MAX_SKILLS;
   function save(next: string[]) {
     setError(saveSkills(next) ? '' : 'Could not save skills. Browser storage may be disabled.');
   }
@@ -25,21 +24,19 @@ export function SkillsInput() {
           Your skills
         </h2>
         <span className={styles.skillsCount}>
-          {skills.length} / {MAX}
+          {skills.length} / {MAX_SKILLS}
         </span>
       </div>
       <form
         className={styles.skillForm}
         onSubmit={(event) => {
           event.preventDefault();
-          const next = value
-            .split(',')
-            .map((skill) => skill.trim().toLowerCase())
-            .filter(Boolean);
-          if (next.length && !full) {
-            save([...skills, ...next]);
-            setValue('');
-          }
+          if (full || !value.trim()) return;
+          const next = addSkills(skills, value);
+          // Keep the text so the user can fix it rather than lose what they typed.
+          if (next.error !== undefined) return setError(next.error);
+          save(next.skills);
+          setValue('');
         }}
       >
         <label htmlFor={id} className="sr-only">
