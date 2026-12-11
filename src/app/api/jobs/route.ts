@@ -27,12 +27,19 @@ async function withExcerpts(page: JobSummary[], listings: Map<string, IndexedJob
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const listings = getActiveJobs().filter(canSyndicate);
-  const jobs = filterJobs(listings.map(toSummary), filtersFromParams(params));
+  // Summaries keep the response shape; stated time zones ride along only for the `tz` filter.
+  const jobs = filterJobs(
+    listings.map((job) => ({
+      ...toSummary(job),
+      ...(job.timezones ? { timezones: job.timezones } : {}),
+    })),
+    filtersFromParams(params),
+  );
   const integer = (value: string | null, fallback: number) =>
     value && /^\d+$/.test(value) ? Number(value) : fallback;
   const page = Math.max(1, Math.min(integer(params.get('page'), 1), PAGE_MAX));
   const limit = Math.max(1, Math.min(integer(params.get('limit'), LIMIT_DEFAULT), LIMIT_MAX));
-  const slice = jobs.slice((page - 1) * limit, page * limit);
+  const slice = jobs.slice((page - 1) * limit, page * limit).map(toSummary);
   return Response.json(
     {
       jobs: await withExcerpts(slice, new Map(listings.map((job) => [job.slug, job]))),

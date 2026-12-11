@@ -8,7 +8,10 @@ import {
   filtersFromParams,
   filtersToParams,
   matchesTerm,
+  parseOffset,
+  parseOffsets,
   sortJobs,
+  timezoneMatch,
   toSummary,
   type CatalogJob,
   type JobFilters,
@@ -407,4 +410,96 @@ test('summaries carry the UI contract fields only when present', () => {
   const bare = toSummary(job({ companyLogo: '', skills: [], countries: [] }));
   for (const key of ['companyLogo', 'skills', 'countries', 'worldwide', 'lang'])
     assert.ok(!(key in bare), key);
+});
+
+test('time zone: offsets parse to quarter hours in range; junk is ignored', () => {
+  assert.equal(parseOffset('5.5'), 5.5);
+  assert.equal(parseOffset(' +9 '), 9);
+  assert.equal(parseOffset('-3.5'), -3.5);
+  assert.equal(parseOffset('5.75'), 5.75);
+  assert.equal(parseOffset('-0'), 0);
+  assert.ok(Object.is(parseOffset('-0'), 0));
+  for (const junk of ['', ' ', 'IST', '5:30', '15', '-13', '5.3', '1e1', 'NaN', null, undefined])
+    assert.equal(parseOffset(junk), undefined, String(junk));
+  assert.deepEqual(parseOffsets(['14', '-5', '5.5', '-5', 'Americas', '']), [-5, 5.5, 14]);
+  assert.deepEqual(parseOffsets(undefined), []);
+});
+
+test('time zone: URL params round-trip; tz_only needs tz; off-list offsets are ignored', () => {
+  const india: JobFilters = { ...DEFAULT_FILTERS, tz: 5.5, tzOnly: true };
+  assert.equal(filtersToParams(india).toString(), 'tz=5.5&tz_only=1');
+  assert.deepEqual(filtersFromParams(filtersToParams(india)), india);
+  const utc = filtersFromParams(new URLSearchParams('tz=0'));
+  assert.equal(utc.tz, 0);
+  assert.equal(filtersToParams(utc).toString(), 'tz=0');
+  // A URL "+" decodes to a space; still read as a positive offset.
+  assert.equal(filtersFromParams(new URLSearchParams('tz=+9')).tz, 9);
+  assert.equal(filtersFromParams(new URLSearchParams('tz=-9.5')).tz, -9.5);
+  assert.equal(filtersFromParams(new URLSearchParams('tz_only=1')).tzOnly, undefined);
+  for (const junk of ['5.25', 'abc', '20', ''])
+    assert.equal(filtersFromParams(new URLSearchParams({ tz: junk })).tz, undefined, junk);
+  // No tz: the filter objects stay exactly as before.
+  assert.deepEqual(filtersFromParams(new URLSearchParams('q=go')), {
+    ...DEFAULT_FILTERS,
+    query: 'go',
+  });
+});
+
+test('time zone: within an hour on the 24-hour clock; unstated listings stay unless tz_only', () => {
+  const us = job({ timezones: [-8, -7, -6, -5] });
+  const india = job({ timezones: [5.5] });
+  const europe = job({ timezones: [0, 1, 2] });
+  const nepal = job({ timezones: [5.75] });
+  const hawaii = job({ timezones: [-10] });
+  const unstated = job();
+  const empty = job({ timezones: [] });
+  assert.equal(timezoneMatch(india, 5.5), true);
+  assert.equal(timezoneMatch(india, 6.5), true, 'exactly one hour away');
+  assert.equal(timezoneMatch(india, 4.5), true);
+  assert.equal(timezoneMatch(india, 7), false);
+  assert.equal(timezoneMatch(nepal, 5), true, '45 minutes away');
+  assert.equal(timezoneMatch(nepal, 7), false, '1:15 away');
+  assert.equal(timezoneMatch(us, -4), true);
+  assert.equal(timezoneMatch(us, -3), false);
+  assert.equal(timezoneMatch(hawaii, 14), true, 'UTC−10 and UTC+14 share working hours');
+  assert.equal(timezoneMatch(hawaii, 13), true);
+  assert.equal(timezoneMatch(job({ timezones: [-12] }), 12), true);
+  assert.equal(timezoneMatch(unstated, 5.5), undefined);
+  assert.equal(timezoneMatch(empty, 5.5), undefined);
+
+  const jobs = [us, india, europe, nepal, hawaii, unstated, empty];
+  const pick = (filters: Partial<JobFilters>) =>
+    new Set(filterJobs(jobs, { ...DEFAULT_FILTERS, ...filters }, NOW).map((j) => j.slug));
+  assert.deepEqual(pick({ tz: 5.5 }), new Set([india.slug, nepal.slug, unstated.slug, empty.slug]));
+  assert.deepEqual(pick({ tz: 5.5, tzOnly: true }), new Set([india.slug, nepal.slug]));
+  assert.deepEqual(pick({ tz: -5, tzOnly: true }), new Set([us.slug]));
+  assert.deepEqual(pick({ tz: 0, tzOnly: true }), new Set([europe.slug]));
+  assert.equal(pick({}).size, jobs.length);
+  // tz_only on its own (no tz) filters nothing.
+  assert.equal(pick({ tzOnly: true }).size, jobs.length);
+});
+
+test('time zone facets: per-offset fits ignore the time zone filter itself; unstated counted once', () => {
+  const jobs = [
+    job({ timezones: [5.5], skills: ['go'] }),
+    job({ timezones: [-5, -6] }),
+    job({ timezones: [-5, -6] }),
+    job({ skills: ['go'] }),
+  ];
+  const all = facetCounts(jobs, DEFAULT_FILTERS, NOW);
+  assert.equal(all.timezoneUnstated, 1);
+  assert.equal(all.timezone['5.5'], 1);
+  assert.equal(all.timezone['5'], 1);
+  assert.equal(all.timezone['-5'], 2);
+  assert.equal(all.timezone['-4'], 2);
+  assert.equal(all.timezone['-7'], 2);
+  assert.equal(all.timezone['-8'], undefined);
+  // With tz selected, its own facet still counts every offset; other facets narrow.
+  const selected = facetCounts(jobs, { ...DEFAULT_FILTERS, tz: 5.5, tzOnly: true }, NOW);
+  assert.equal(selected.total, 1);
+  assert.equal(selected.timezone['-5'], 2);
+  assert.equal(selected.skill.go, 1);
+  const go = facetCounts(jobs, { ...DEFAULT_FILTERS, skill: 'go' }, NOW);
+  assert.equal(go.timezoneUnstated, 1);
+  assert.equal(go.timezone['-5'], undefined);
 });

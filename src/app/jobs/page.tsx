@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { pageMetadata } from '@/lib/metadata';
 import { getActiveJobs, toSummary } from '@/shared/catalog';
-import { filterJobs, filtersFromParams, type JobFilters } from '@/shared/jobs';
+import { TIMEZONE_OFFSETS, filterJobs, filtersFromParams, type JobFilters } from '@/shared/jobs';
 import { facetCounts } from '@/shared/facets';
 import { countryByCode } from '@/shared/locations';
 import { REGIONS, regionLabel } from '@/shared/regions';
@@ -12,6 +12,7 @@ import {
   type FacetSpec,
   type PlaceOption,
   type PlaceSpec,
+  type TimezoneSpec,
 } from '@/components/directory/JobsDirectory';
 import { ActiveFilters, jobsUrl, type ActiveFilter } from '@/components/directory/ActiveFilters';
 import { JobList } from '@/components/jobs/JobRow';
@@ -22,6 +23,7 @@ import {
   experienceLabel,
   formatCount,
   sourceLabel,
+  utcOffset,
 } from '@/components/jobs/format';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
@@ -148,6 +150,19 @@ export default async function JobsPage({ searchParams }: Props) {
     place.strictNote = `Named: the listing names ${name} or a country in it. Worldwide: the listing says it is open anywhere.`;
   }
 
+  // ---------------------------------------------------------------------- Your time zone
+  // Listings that state no time zones pass the filter unless `tz_only=1`.
+  const unstated = filters.tzOnly ? 0 : counts.timezoneUnstated;
+  const timezone: TimezoneSpec = {
+    options: TIMEZONE_OFFSETS.map((offset) => ({
+      value: String(offset),
+      label: utcOffset(String(offset)),
+      count: (counts.timezone[String(offset)] ?? 0) + unstated,
+    })),
+    unstated: counts.timezoneUnstated,
+    ...(filters.tz !== undefined ? { statedOnly: counts.timezone[String(filters.tz)] ?? 0 } : {}),
+  };
+
   // ------------------------------------------------------------------------------ Facets
   const skills = ranked(counts.skill, techLabel, filters.skill);
   const roles = ranked(counts.role, roleLabel, filters.role);
@@ -238,6 +253,11 @@ export default async function JobsPage({ searchParams }: Props) {
       value: `${regionLabel(filters.region)}${strict && !filters.country ? ', named only' : ''}`,
       without: { region: undefined, ...(filters.country ? {} : { strict: undefined }) },
     },
+    filters.tz !== undefined && {
+      label: 'Time zone',
+      value: `${utcOffset(String(filters.tz))}${filters.tzOnly ? ', stated only' : ''}`,
+      without: { tz: undefined, tzOnly: undefined },
+    },
     filters.location && {
       label: 'Location text',
       value: filters.location,
@@ -320,6 +340,7 @@ export default async function JobsPage({ searchParams }: Props) {
         filters={filters}
         facets={facets}
         place={place}
+        timezone={timezone}
         total={results.total}
         heading={heading}
       >

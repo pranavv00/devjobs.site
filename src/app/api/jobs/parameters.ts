@@ -4,7 +4,7 @@
  * (src/shared/jobs.ts); tests/seo.test.ts records every parameter the route reads and fails when
  * one is missing here, or when an enum listed here is not accepted by the parser.
  */
-import { SORTS } from '@/shared/jobs';
+import { SORTS, TIMEZONE_OFFSETS } from '@/shared/jobs';
 import { REGIONS } from '@/shared/regions';
 import { TECH_LABELS, ROLE_INFO } from '@/shared/vocabulary';
 import { JOB_SOURCES } from '@/shared/sources';
@@ -100,6 +100,18 @@ export const JOBS_API_PARAMETERS: readonly ApiParameter[] = [
     name: 'strict',
     description:
       '`1`: with `country` or `region`, only listings that explicitly name it (excludes worldwide listings).',
+    schema: { type: 'string', enum: ['1'] },
+  },
+  {
+    name: 'tz',
+    description:
+      'Your UTC offset in hours. Matches listings that accept a time zone within one hour of it (on the 24-hour clock), plus listings that state no time zones unless `tz_only=1`. Few sources state time zones, so most results are listings that do not.',
+    schema: { type: 'string', enum: TIMEZONE_OFFSETS.map(String) },
+    example: '5.5',
+  },
+  {
+    name: 'tz_only',
+    description: '`1`: with `tz`, only listings that state the time zones they accept.',
     schema: { type: 'string', enum: ['1'] },
   },
   {

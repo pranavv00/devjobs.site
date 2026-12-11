@@ -10,7 +10,7 @@
  * Size levers, each with an exact fallback so decoding never invents a value:
  * - derived when reproducible: id (hash of url), slug (title+company+id), salary text (structured
  *   pay), the skill-label prefix of `tags`, `detail` (array position);
- * - dictionaries for repeated strings (company, logo, location, tags, sources, …);
+ * - dictionaries for repeated strings (company, logo, location, tags, sources, time zones, …);
  * - url split into a shared prefix and a remainder; dates as seconds, posting dates delta-coded.
  */
 import type { IndexedJob } from './job-files';
@@ -69,6 +69,7 @@ const INDEX_KEYS = new Set([
   'dupRank',
   'allowSyndication',
   'validThrough',
+  'timezones',
   'detail',
 ]);
 /** Accepted on input but intentionally not encoded (see module comment). */
@@ -136,6 +137,7 @@ function encode(
     'geo',
     'currency',
     'period',
+    'timezones',
   ] as const;
   const dict = Object.fromEntries(names.map((name) => [name, dictionary()])) as Record<
     (typeof names)[number],
@@ -203,6 +205,12 @@ function encode(
     push('syndicate', job.allowSyndication === undefined ? 0 : job.allowSyndication ? 2 : 1);
     const expires = job.validThrough ? seconds(job.validThrough) : undefined;
     push('validThrough', job.validThrough ? (expires ?? job.validThrough) : 0);
+    // Whole offset lists repeat across listings (one board sends the same few), so one
+    // dictionary entry per distinct list.
+    for (const offset of job.timezones ?? [])
+      if (!Number.isFinite(offset))
+        throw new Error(`job-codec: bad offset ${offset} (${job.slug})`);
+    push('tz', dict.timezones.ref(job.timezones?.length ? job.timezones.join(',') : undefined));
   });
   return {
     format: JOB_CODEC_FORMAT,
@@ -323,6 +331,9 @@ function decode(data: EncodedJobs): Encodable[] {
       const expires = c.validThrough[i];
       if (expires)
         job.validThrough = typeof expires === 'number' ? isoFromSeconds(expires) : String(expires);
+      // Absent in an index built before the column existed.
+      const zones = c.tz ? lookup('timezones', c.tz[i]) : undefined;
+      if (zones) job.timezones = zones.split(',').map(Number);
       job.detail = i;
     }
     jobs[i] = job;

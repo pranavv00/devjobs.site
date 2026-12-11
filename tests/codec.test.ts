@@ -183,3 +183,35 @@ test('browser alias map mirrors taxonomy aliases', () => {
   assert.equal(resolveTech('React Native'), 'react-native');
   assert.equal(resolveTech('nonsense'), undefined);
 });
+
+test('time zones: offset lists round-trip through one shared dictionary entry each', () => {
+  const base = { ...catalog.getAllJobs()[0] };
+  delete base.timezones;
+  const records: IndexedJob[] = [
+    { ...stored(base), timezones: [-9.5, -3.5, 5.75, 14], detail: 0 },
+    { ...stored(base), timezones: [-9.5, -3.5, 5.75, 14], detail: 1 },
+    { ...stored(base), timezones: [0], detail: 2 },
+    { ...stored(base), detail: 3 },
+  ];
+  const encoded = JSON.parse(JSON.stringify(encodeIndex(records)));
+  assert.deepEqual(encoded.d.timezones, ['-9.5,-3.5,5.75,14', '0']);
+  assert.deepEqual(encoded.c.tz, [1, 1, 2, 0]);
+  assert.deepStrictEqual(decodeIndex(encoded), records);
+  // An index written before the column existed still decodes, without time zones.
+  delete encoded.c.tz;
+  delete encoded.d.timezones;
+  assert.ok(decodeIndex(encoded).every((job) => job.timezones === undefined));
+});
+
+test('time zones reach the catalog: about half the listings state some', () => {
+  const jobs = catalog.getAllJobs();
+  const stating = jobs.filter((job) => job.timezones?.length);
+  assert.ok(stating.length > jobs.length * 0.2, `${stating.length} of ${jobs.length}`);
+  for (const job of stating) {
+    assert.deepEqual(
+      job.timezones,
+      [...new Set(job.timezones)].sort((a, b) => a - b),
+    );
+    assert.ok(job.timezones!.every((h) => h >= -12 && h <= 14 && Number.isInteger(h * 4)));
+  }
+});
