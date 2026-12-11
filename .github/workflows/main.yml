@@ -39,6 +39,15 @@ jobs:
           retention-days: 14
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      # Traces and screenshots of failed browser tests (open with `npx playwright show-trace`).
+      - name: Keep browser test failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'

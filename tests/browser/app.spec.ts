@@ -20,9 +20,22 @@ test('home has useful SSR content, metadata and no horizontal overflow', async (
   await expect(page.locator('[data-job-row]')).toHaveCount(12);
   for (const width of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
+    // On failure, name the elements that stick out so the cause is in the CI log.
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth,
+      wide: [...document.querySelectorAll<HTMLElement>('body *')]
+        .filter((el) => el.getBoundingClientRect().right > innerWidth + 0.5)
+        .slice(0, 8)
+        .map((el) => {
+          const box = el.getBoundingClientRect();
+          return `${el.tagName.toLowerCase()}.${String(el.className).split(' ').join('.')} right=${Math.round(box.right)} width=${Math.round(box.width)}`;
+        }),
+    }));
+    expect(
+      overflow.scrollWidth,
+      `overflow at ${width}px: ${overflow.wide.join(' | ')}`,
+    ).toBeLessThanOrEqual(overflow.innerWidth);
   }
 });
 test('search, combined filters, reset and history work', async ({ page }) => {
