@@ -1,8 +1,0 @@
----
-import BaseLayout from '@/layouts/BaseLayout.astro';
-import Matches from '@shared/Matches';
-import { getActiveJobs, toSummary } from '@shared/data';
----
-<BaseLayout title="Jobs for your skills | DevJobs" canonical="/matches" noindex>
-  <Matches jobs={getActiveJobs().map(toSummary)} client:load />
-</BaseLayout>

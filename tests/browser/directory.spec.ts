@@ -1,0 +1,284 @@
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import AxeBuilder from 'axe-core';
+
+declare global {
+  interface Window {
+    axe: typeof AxeBuilder;
+  }
+}
+
+/** Job pages chosen from the live index for the states the job page must handle. */
+async function fixtures() {
+  const { getActiveJobs, getAllJobs } = await import('../../src/shared/data');
+  const active = getActiveJobs();
+  const all = getAllJobs();
+  return {
+    many: active.find((job) => (job.countries?.length ?? 0) > 8),
+    any: active[0],
+    duplicate: all.find((job) => job.duplicateOf && !job.archived),
+    archived: all.find((job) => job.archived),
+  };
+}
+
+/** The number in a label such as "Python 1,331 jobs" (the count plus its screen-reader word). */
+async function countIn(locator: Locator): Promise<number> {
+  const match = /([\d,]+)\s*jobs?\s*$/.exec((await locator.innerText()).trim());
+  return match ? Number(match[1].replace(/,/g, '')) : NaN;
+}
+async function axe(page: Page) {
+  await page.addScriptTag({ content: AxeBuilder.source });
+  const results = await page.evaluate(async () =>
+    window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
+    }),
+  );
+  return results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`);
+}
+
+test('directory: 20 rows per page, days=30 selects "Any time", filtered views are noindex', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/jobs?days=30');
+  await expect(page.locator('[data-job-row]')).toHaveCount(20);
+  await expect(
+    page.locator('[data-filter-group="days"]').getByRole('radio', { name: /^Any time/ }),
+  ).toBeChecked();
+  const plain = await (await request.get('/jobs')).text();
+  expect(plain).not.toMatch(/name="robots" content="noindex/);
+  for (const url of ['/jobs?skill=python', '/jobs?country=DE&strict=1', '/jobs?sort=salary']) {
+    const html = await (await request.get(url)).text();
+    expect(html, url).toMatch(/name="robots" content="noindex/);
+  }
+});
+
+test('directory: where you can work from, without JavaScript', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto('/jobs');
+  await page.locator('#job-country').selectOption('DE');
+  await page.getByRole('button', { name: 'Search jobs' }).click();
+  await expect(page).toHaveURL(/country=DE/);
+  await expect(page.locator('#results-heading')).toContainText('you can apply to from Germany');
+  const group = page.locator('[data-filter-group="strict"]');
+  const named = group.getByRole('radio', { name: /^Named only/ });
+  const either = group.getByRole('radio', { name: /^Named or worldwide/ });
+  await expect(either).toBeChecked();
+  // The two readings are disjoint plus worldwide: either ≥ named, and the heading matches.
+  const namedCount = await countIn(named.locator('xpath=..'));
+  const eitherCount = await countIn(either.locator('xpath=..'));
+  expect(eitherCount).toBeGreaterThanOrEqual(namedCount);
+  await named.check();
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(page).toHaveURL(/strict=1/);
+  await expect(page.locator('#results-heading')).toContainText(
+    `${namedCount.toLocaleString('en-US')}`,
+  );
+  await expect(page.locator('#results-heading')).toContainText('naming Germany');
+  await expect(page.locator('[data-active-filter]')).toContainText('named only');
+  await context.close();
+});
+
+test('directory: long-tail skills, highest-pay sort and chips work with JavaScript', async ({
+  page,
+}) => {
+  await page.goto('/jobs');
+  const skills = page.locator('[data-filter-group="skill"]');
+  await skills.getByText(/^All \d+ skills$/).click();
+  const tail = skills.locator('details').getByRole('radio').first();
+  await tail.focus();
+  await page.keyboard.press('Space');
+  await expect(page).toHaveURL(/skill=/);
+  await expect(tail).toBeChecked();
+  await expect(tail).toBeFocused();
+  await expect(skills.locator('details')).toHaveAttribute('open', '');
+  await page.getByRole('combobox', { name: 'Sort' }).selectOption('salary');
+  await expect(page).toHaveURL(/sort=salary/);
+  await expect(page.getByText(/Highest annual USD pay first/)).toBeVisible();
+  await page.locator('[data-active-filter]').first().click();
+  await expect(page).not.toHaveURL(/skill=/);
+  await expect(page).toHaveURL(/sort=salary/);
+});
+
+test('directory: mobile sheet traps focus and holds every filter', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/jobs?country=US');
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Filters' });
+  await expect(sheet.getByRole('radio', { name: /^Named only/ })).toBeVisible();
+  await expect(sheet.getByLabel('Region')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close filters' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(sheet.getByRole('button', { name: /^Show / })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Close filters' })).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('home leads with selected roles and its browse counts match the results', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#featured [data-job-row]')).toHaveCount(12);
+  // Browse links lead to landing pages; each one opens by stating the same number the link showed.
+  for (const prefix of ['/remote-jobs/', '/remote-jobs/in/']) {
+    await page.goto('/');
+    const link = page.locator(`[data-browse-sections] a[href^="${prefix}"]`).first();
+    const count = await countIn(link);
+    expect(count).toBeGreaterThan(0);
+    await link.click();
+    await expect(page.locator('[data-hub-page]')).toBeVisible();
+    await expect(page.locator('[data-direct-answer]')).toContainText(count.toLocaleString('en-US'));
+  }
+  // No FAQ structured data on the home page.
+  const html = await page.request.get('/').then((r) => r.text());
+  expect(html).not.toContain('FAQPage');
+});
+
+test('job page: eligibility in words, distinct aside and the mobile apply bar', async ({
+  page,
+}) => {
+  const { many } = await fixtures();
+  test.skip(!many, 'no listing with a long country list in this snapshot');
+  await page.goto(`/jobs/${many!.slug}`);
+  const eligibility = page.locator('[data-eligibility]');
+  await expect(eligibility).toContainText(/Show all \d+ countries/);
+  // Country names, never bare ISO codes, in the eligibility rows.
+  const text = await eligibility.locator('dd').first().innerText();
+  expect(text).not.toMatch(/\b[A-Z]{2}, [A-Z]{2}\b/);
+  await eligibility.getByText(/Show all \d+ countries/).click();
+  await expect(eligibility.locator('details')).toHaveAttribute('open', '');
+  const aside = page.getByRole('complementary', { name: 'About this listing' });
+  await expect(aside.getByRole('heading', { name: 'About this listing' })).toBeVisible();
+  await expect(aside.getByRole('heading', { name: 'Company' })).toBeVisible();
+  await expect(aside.getByRole('heading', { name: 'Similar roles' })).toBeVisible();
+  // The facts strip and the aside do not repeat each other's rows.
+  await expect(page.locator('[data-key-facts]')).not.toContainText('Source');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.mouse.wheel(0, 1500);
+  await expect(page.locator('[data-apply-panel] a[data-apply]')).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('job page: duplicate and closed listings say so', async ({ page }) => {
+  const { duplicate, archived } = await fixtures();
+  if (duplicate) {
+    await page.goto(`/jobs/${duplicate.slug}`);
+    await expect(page.locator('[data-duplicate-notice]')).toContainText('Also listed on');
+  }
+  if (archived) {
+    await page.goto(`/jobs/${archived.slug}`);
+    await expect(page.locator('[data-archived-notice]')).toContainText('closed');
+    await expect(page.locator('a[data-apply]')).toContainText('Check the original listing');
+  }
+});
+
+test('saved jobs keep their logos and tolerate old records', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'savedJobs',
+      JSON.stringify([
+        {
+          id: 'newrecord1',
+          title: 'Platform engineer',
+          company: 'Logo Co',
+          url: 'https://example.com/a',
+          companyLogo: 'https://example.com/logo.png',
+          countries: ['DE', 'bad'],
+          worldwide: 'yes',
+        },
+        { id: 'oldrecord1', title: 'Legacy role', company: 'Old Co', url: 'https://example.com/b' },
+        {
+          id: 'unsafe1',
+          title: 'Unsafe logo',
+          company: 'X',
+          url: 'https://example.com/c',
+          companyLogo: 'javascript:alert(1)',
+        },
+      ]),
+    );
+  });
+  await page.route('https://example.com/logo.png', (route) =>
+    route.fulfill({
+      contentType: 'image/png',
+      body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+        'base64',
+      ),
+    }),
+  );
+  await page.goto('/saved');
+  const rows = page.locator('[data-job-row]');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.filter({ hasText: 'Platform engineer' }).locator('img')).toHaveAttribute(
+    'src',
+    'https://example.com/logo.png',
+  );
+  await expect(
+    rows.filter({ hasText: 'Legacy role' }).locator('[data-logo="monogram"]'),
+  ).toHaveCount(1);
+  await expect(rows.filter({ hasText: 'Unsafe logo' }).locator('img')).toHaveCount(0);
+});
+
+test('for-you page: every state', async ({ page }) => {
+  await page.goto('/matches');
+  await expect(page.getByRole('heading', { name: 'Start with one skill' })).toBeVisible();
+  // Loading, then failure with a retry.
+  let fail = true;
+  await page.route('**/matches/jobs.json', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    if (fail) await route.fulfill({ status: 500, body: 'no' });
+    else await route.continue();
+  });
+  await page.getByLabel('Add a skill', { exact: true }).fill('Python');
+  await page.getByRole('button', { name: 'Add skill', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Finding jobs' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Listings didn’t load' })).toBeVisible();
+  fail = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  // Many matches: paged in steps.
+  await expect(page.locator('[data-job-row]')).toHaveCount(12);
+  await page.getByRole('button', { name: /^Show 12 more/ }).click();
+  await expect(page.locator('[data-job-row]')).toHaveCount(24);
+  // No matches.
+  await page.getByRole('button', { name: 'Remove python' }).click();
+  await page.getByLabel('Add a skill', { exact: true }).fill('zzqx-not-a-skill');
+  await page.getByRole('button', { name: 'Add skill', exact: true }).click();
+  await expect(page.locator('[data-matches-empty]')).toContainText('No matches for these skills');
+});
+
+test('404 page helps people continue', async ({ page }) => {
+  const response = await page.goto('/this-page-does-not-exist');
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('This page isn’t here');
+  await expect(page.locator('#not-found-search')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Jobs that state a salary/ })).toBeVisible();
+});
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`changed screens pass automated accessibility checks (${colorScheme})`, async ({
+    browser,
+  }) => {
+    const { many, duplicate } = await fixtures();
+    const context = await browser.newContext({ colorScheme });
+    const page = await context.newPage();
+    const urls = [
+      '/',
+      '/jobs?country=DE',
+      '/jobs?skill=python&strict=1&region=europe&sort=salary',
+      '/this-page-does-not-exist',
+      ...(many ? [`/jobs/${many.slug}`] : []),
+      ...(duplicate ? [`/jobs/${duplicate.slug}`] : []),
+    ];
+    for (const url of urls) {
+      await page.goto(url);
+      expect(await axe(page), `${url} (${colorScheme})`).toEqual([]);
+    }
+    // The open mobile sheet.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/jobs?country=DE');
+    await page.getByRole('button', { name: /^Filters/ }).click();
+    // Let the sheet finish its entrance so contrast is measured at full opacity.
+    await page.waitForTimeout(500);
+    expect(await axe(page), `filter sheet (${colorScheme})`).toEqual([]);
+    await context.close();
+  });
+}

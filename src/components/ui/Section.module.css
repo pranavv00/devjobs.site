@@ -1,0 +1,82 @@
+.section {
+  margin-top: var(--section-gap);
+}
+.section:first-child {
+  margin-top: var(--space-8);
+}
+/* The first section under a page header: the header already ends with its own padding (and
+   often a ruled stat strip), so a full section gap there reads as an empty band. */
+[data-page-header] + .section {
+  margin-top: calc(var(--section-gap) / 2);
+}
+
+/* Section heads sit under a full-ink rule: the one strong line on the page per section. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-6);
+  padding-top: var(--space-4);
+  margin-bottom: var(--space-6);
+  border-top: 1px solid var(--color-ink);
+}
+.kicker {
+  display: block;
+  margin-bottom: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.title {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: var(--leading-snug);
+}
+.description {
+  max-width: 40rem;
+  margin-top: var(--space-2);
+  color: var(--color-ink-2);
+}
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule-strong);
+  text-underline-offset: 0.25em;
+  white-space: nowrap;
+}
+.action:hover {
+  text-decoration-color: currentColor;
+}
+.action svg {
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+.action:hover svg {
+  transform: translateX(2px);
+}
+
+/* Split layout: heading column on the left, content on the right (FAQ, how it works). */
+.split {
+  display: grid;
+  gap: var(--space-6) var(--space-12);
+}
+@media (min-width: 64rem) {
+  .split {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  }
+  .split .head {
+    display: block;
+    margin-bottom: 0;
+  }
+}

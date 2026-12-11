@@ -1,0 +1,35 @@
+.body {
+  display: grid;
+  gap: var(--space-10);
+  padding-top: var(--space-2);
+}
+@media (min-width: 64rem) {
+  .withAside {
+    grid-template-columns: minmax(0, var(--prose-max)) minmax(0, 1fr);
+    gap: var(--space-16);
+    align-items: start;
+  }
+  .aside {
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-6));
+  }
+}
+.aside {
+  min-width: 0;
+}
+.asideTitle {
+  padding-bottom: var(--space-2);
+  margin-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-2);
+}
+.asideNote {
+  margin-top: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--color-ink-3);
+}

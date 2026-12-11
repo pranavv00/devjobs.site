@@ -1,15 +1,9 @@
 import rawJobs from '../lib/jobs.json';
 import { canSyndicate } from './sources';
-import {
-  DAY,
-  MAX_JOB_AGE_DAYS,
-  SKILLS,
-  generateJobSlug,
-  legacyJobSlug,
-  matchesTerm,
-  stableId,
-  type Job,
-} from './jobs';
+import { assignDuplicateGroups, markDuplicates } from './duplicates';
+import { enrich, jobQuality } from './enrich';
+import { DAY, MAX_JOB_AGE_DAYS, generateJobSlug, legacyJobSlug, stableId, type Job } from './jobs';
+import { closedFromListing, type ClosedJob, type ClosedReason } from './closed-jobs';
 
 export { toSummary } from './jobs';
 
@@ -85,7 +79,7 @@ export function safeUrl(value: unknown): string {
 export function normalizeJobs(input: unknown, now = Date.now()): Job[] {
   if (!Array.isArray(input)) return [];
   const seen = new Set<string>();
-  return input
+  const jobs = input
     .flatMap((value): Job[] => {
       const raw = record(value);
       const url = safeUrl(raw.url),
@@ -102,33 +96,25 @@ export function normalizeJobs(input: unknown, now = Date.now()): Job[] {
       const description = plainText(string(raw.description));
       const text = `${title} ${description}`;
       const id = /^[a-zA-Z0-9_-]{1,80}$/.test(string(raw.id)) ? string(raw.id) : stableId(url);
-      const sourceExperience = string(raw.experience_level).toLowerCase();
-      const experienceMap: Record<string, string> = {
-        junior: 'junior',
-        'entry-level': 'junior',
-        'entry level': 'junior',
-        mid: 'mid',
-        'mid-level': 'mid',
-        senior: 'senior',
-        lead: 'lead',
-        manager: 'lead',
-        director: 'lead',
-        executive: 'lead',
-        intern: 'intern',
-      };
-      const experience =
-        (Object.hasOwn(experienceMap, sourceExperience) ? experienceMap[sourceExperience] : '') ||
-        (/\b(intern|internship|apprentice)\b/i.test(title)
-          ? 'intern'
-          : /\b(lead|staff|principal|manager)\b/i.test(title)
-            ? 'lead'
-            : /\b(senior|sr\.?)\b/i.test(title)
-              ? 'senior'
-              : /\b(junior|jr\.?|entry.level)\b/i.test(title)
-                ? 'junior'
-                : /\bmid.level\b/i.test(title)
-                  ? 'mid'
-                  : '');
+      const location = plainText(string(raw.location)) || 'Remote · check location requirements';
+      const applicantCountries = Array.isArray(raw.applicant_countries)
+        ? raw.applicant_countries.filter(
+            (c): c is string => typeof c === 'string' && /^[A-Z]{2}$/.test(c),
+          )
+        : [];
+      const categories = stringList(raw.categories);
+      const facts = enrich({
+        title,
+        company,
+        description,
+        location,
+        sourceTags: stringList(raw.tags),
+        categories,
+        sourceLevel: string(raw.experience_level),
+        applicantCountries,
+        locationComplete: raw.location_complete === true,
+      });
+      const experience = facts.experience;
       const sourceEmploymentType = [
         'FULL_TIME',
         'PART_TIME',
@@ -183,16 +169,11 @@ export function normalizeJobs(input: unknown, now = Date.now()): Job[] {
         posted_at,
         ...(!publication && update ? { dateKind: 'updated' as const } : {}),
         salary: plainText(string(raw.salary)),
-        location: plainText(string(raw.location)) || 'Remote · check location requirements',
+        location,
         description,
-        tags: stringList([
-          ...SKILLS.filter((skill) => matchesTerm(text, skill)),
-          ...stringList(raw.tags),
-        ]).slice(0, 30),
         excerpt: (plainText(string(raw.source_excerpt)) || description)
           .replace(/\s+/g, ' ')
           .slice(0, 180),
-        experience,
         employmentType,
         sourceEmploymentType,
         experienceLevel: plainText(string(raw.experience_level)),
@@ -200,46 +181,114 @@ export function normalizeJobs(input: unknown, now = Date.now()): Job[] {
         companyLogo: safeUrl(raw.company_logo),
         companyUrl: safeUrl(raw.company_url),
         lastSeenAt: knownDate(raw.last_seen_at, now),
+        // Seen in a feed or verified open at the source (agent/lifecycle.py); older snapshots
+        // only know when the listing was last seen.
+        lastConfirmedOpen:
+          knownDate(raw.last_confirmed_open, now) ?? knownDate(raw.last_seen_at, now),
         firstSeenAt: knownDate(raw.first_seen_at, now),
         timezoneRestrictions: stringList(raw.timezone_restrictions),
-        categories: stringList(raw.categories),
+        categories,
         allowSyndication: canSyndicate({
           source: string(raw.source),
           allowSyndication: raw.allow_syndication !== false,
         }),
         salaryDetails,
-        applicantCountries: Array.isArray(raw.applicant_countries)
-          ? raw.applicant_countries.filter(
-              (c): c is string => typeof c === 'string' && /^[A-Z]{2}$/.test(c),
-            )
-          : [],
+        applicantCountries,
         archived:
           !posted_at ||
           now - timestamp > MAX_JOB_AGE_DAYS * DAY ||
           (Number.isFinite(expires) && expires <= now),
         ...(Number.isFinite(expires) ? { validThrough: new Date(expires).toISOString() } : {}),
+        ...facts,
       };
+      job.quality = jobQuality(job);
       return [job];
     })
     .sort((a, b) => (Date.parse(b.posted_at) || 0) - (Date.parse(a.posted_at) || 0));
+  assignDuplicateGroups(jobs);
+  return jobs;
 }
 const database = normalizeJobs(rawJobs);
+const isClosed = (job: Job, now: number) =>
+  job.archived ||
+  now - Date.parse(job.posted_at) > MAX_JOB_AGE_DAYS * DAY ||
+  Boolean(job.validThrough && Date.parse(job.validThrough) <= now);
+/**
+ * Every open listing, including cross-source duplicates. Listings that aged out or expired since
+ * the last scrape are closed (see `getClosedSnapshotJobs`), exactly like the ones the scraper
+ * removed: they are not listed, indexed or served as full pages.
+ */
 export function getAllJobs(): Job[] {
   const now = Date.now();
-  return database.map((job) => ({
-    ...job,
-    archived:
-      job.archived ||
-      now - Date.parse(job.posted_at) > MAX_JOB_AGE_DAYS * DAY ||
-      Boolean(job.validThrough && Date.parse(job.validThrough) <= now),
-  }));
+  // markDuplicates marks in place: hand it fresh copies.
+  return markDuplicates(database.filter((job) => !isClosed(job, now)).map((job) => ({ ...job })));
 }
-export function getActiveJobs(): Job[] {
-  return getAllJobs().filter((job) => !job.archived);
-}
-export function findJob(slug: string): Job | undefined {
-  return (
-    getAllJobs().find((job) => job.slug === slug || job.id === slug) ??
-    getAllJobs().find((job) => legacyJobSlug(job) === slug)
+/** Live listings; cross-source duplicates are folded into their primary unless requested. */
+export function getActiveJobs(options: { includeDuplicates?: boolean } = {}): Job[] {
+  return getAllJobs().filter(
+    (job) => !job.archived && (options.includeDuplicates || !job.duplicateOf),
   );
+}
+/** Same resolution order as catalog.ts#findJob. */
+export function findJob(slug: string): Job | undefined {
+  const all = getAllJobs();
+  return (
+    all.find((job) => job.slug === slug || job.id === slug) ??
+    all.find((job) => legacyJobSlug(job) === slug) ??
+    all.find((job) => slug.endsWith(`-${job.id}`))
+  );
+}
+/** Snapshot listings that aged out or expired since the last scrape, as tombstones. */
+export function getClosedSnapshotJobs(now = Date.now()): ClosedJob[] {
+  return database
+    .filter((job) => isClosed(job, now))
+    .flatMap((job) => {
+      const closed = closedFromListing(job, now);
+      return closed ? [closed] : [];
+    });
+}
+
+const REASONS: ClosedReason[] = ['aged', 'expired', 'removed'];
+/**
+ * Tombstones written by the scraper (`src/lib/closed-jobs.json`), normalised with the same rules
+ * as open listings so the slug, role and skills match what the open listing had. Tombstones carry
+ * no description, so skills come from the title, tags and categories only.
+ */
+export function normalizeClosedJobs(input: unknown, now = Date.now()): ClosedJob[] {
+  const payload = record(input);
+  if (!Array.isArray(payload.jobs)) return [];
+  return payload.jobs.flatMap((value): ClosedJob[] => {
+    const raw = record(value);
+    const reason = string(raw.reason) as ClosedReason;
+    const closedAt = Date.parse(string(raw.closed_at));
+    const expiresAt = Date.parse(string(raw.expires_at));
+    if (!REASONS.includes(reason) || !Number.isFinite(closedAt) || !Number.isFinite(expiresAt))
+      return [];
+    // Normalise as an open record would have been (dates are judged at closing time).
+    const [job] = normalizeJobs([{ ...raw, description: '' }], Math.max(closedAt, now));
+    if (!job) return [];
+    const confirmed = knownDate(raw.last_confirmed_open, Math.max(closedAt, now));
+    return [
+      {
+        id: job.id,
+        slug: job.slug,
+        title: job.title,
+        company: job.company,
+        source: job.source,
+        posted_at: job.posted_at,
+        ...(job.dateKind ? { dateKind: job.dateKind } : {}),
+        closedAt: new Date(closedAt).toISOString(),
+        reason,
+        ...(string(raw.evidence) ? { evidence: string(raw.evidence) } : {}),
+        expiresAt: new Date(expiresAt).toISOString(),
+        ...(confirmed ? { lastConfirmedOpen: confirmed } : {}),
+        ...(job.location ? { location: job.location } : {}),
+        ...(job.role ? { role: job.role } : {}),
+        ...(job.skills?.length ? { skills: job.skills } : {}),
+        tags: job.tags.slice(0, 12),
+        ...(job.experience ? { experience: job.experience } : {}),
+        ...(job.employmentType ? { employmentType: job.employmentType } : {}),
+      },
+    ];
+  });
 }

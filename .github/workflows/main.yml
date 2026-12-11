@@ -12,7 +12,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -23,6 +23,20 @@ jobs:
       - run: npm run format:check
       - run: npm run check
       - run: npm run build
+        env:
+          DEVJOBS_TARGET: next
+      # The SEO gate (docs/SEO-AUTOPILOT.md): starts the built site and checks every page type,
+      # the sitemap, robots.txt, feeds and structured data. Errors fail the run; warnings do not.
+      - name: SEO audit
+        run: npm run seo:audit -- --report seo-audit.json
+      - name: Keep the SEO audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seo-audit-report
+          path: seo-audit.json
+          if-no-files-found: ignore
+          retention-days: 14
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
       - uses: actions/setup-python@v6
@@ -32,20 +46,3 @@ jobs:
           cache-dependency-path: agent/requirements.txt
       - run: pip install -r agent/requirements.txt
       - run: npm run check:python
-      - run: npm run verify:build
-  astro:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            astro-app/package-lock.json
-      - run: npm ci
-      - run: npm ci --prefix astro-app
-      - run: npm run check --prefix astro-app
-      - run: npm run build --prefix astro-app

@@ -1,4 +1,4 @@
-import SavedJobs from '@/shared/SavedJobs';
+import SavedBoard from '@/components/saved/SavedBoard';
 export default function SavedPage() {
-  return <SavedJobs />;
+  return <SavedBoard />;
 }

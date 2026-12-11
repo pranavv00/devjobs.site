@@ -1,92 +1,119 @@
 import { pageMetadata } from '@/lib/metadata';
-import { getActiveJobs, toSummary } from '@/shared/catalog';
-import { collectionSchema, serializeJsonLd, siteSchema } from '@/shared/seo';
-import Hero from '@/shared/Hero';
-import JobCard from '@/shared/JobCard';
-import { JOBS_PER_PAGE } from '@/shared/pagination';
-import { ArrowRight } from 'lucide-react';
-import { CategoryLinks, HowItWorks, FaqSection } from '@/shared/DiscoveryContent';
+import { featuredJobs, getActiveJobs, toSummary } from '@/shared/catalog';
+import { jobStats } from '@/shared/stats';
+import { FAQS, collectionSchema, serializeJsonLd } from '@/shared/seo';
+import { homeBrowseSections, hubRegistry } from '@/shared/hubs';
+import {
+  BrowseSections,
+  Hero,
+  HowItWorks,
+  MarketNumbers,
+  SourcesTable,
+} from '@/components/home/HomeSections';
+import { JobList } from '@/components/jobs/JobRow';
+import { withCompanyLogos } from '@/components/jobs/logos';
+import { sourceCounts } from '@/components/jobs/stats';
+import { currentTime, formatCount } from '@/components/jobs/format';
+import { Section, SectionAction } from '@/components/ui/Section';
+import { Faq } from '@/components/ui/Faq';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ButtonLink } from '@/components/ui/Button';
+import styles from '@/components/home/Home.module.css';
+
 export const revalidate = 3600;
 export const metadata = pageMetadata({
   title: 'Remote developer jobs — Find your next role',
   path: '/',
 });
+
 export default function Home() {
-  const jobs = getActiveJobs().map(toSummary);
-  const visibleJobs = jobs.slice(0, JOBS_PER_PAGE);
-  const sources = [...new Set(jobs.map((job) => job.source))];
+  const now = currentTime();
+  const catalog = getActiveJobs();
+  const featured = withCompanyLogos(featuredJobs(12).map(toSummary));
+  const registry = hubRegistry();
+  // "The market right now" says its numbers are from the last refresh: count "this week" and
+  // "past 24 hours" from the scraper's snapshot time, not from whenever this page is rendered.
+  const stats = jobStats(catalog, { now: Date.parse(registry.snapshotAt) || now });
+  // The browse sections count the registry's engineering listings; so must the worldwide note.
+  const worldwide = registry.jobs.filter((job) => job.worldwide).length;
+  const sources = stats.sources.length;
   return (
-    <>
+    <div className="container">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: serializeJsonLd([
-            siteSchema,
-            collectionSchema('Remote developer jobs', '/', visibleJobs),
-          ]),
+          __html: serializeJsonLd([collectionSchema('Remote developer jobs', '/', featured)]),
         }}
       />
-      <Hero total={jobs.length} />
-      <div className="sources-strip">
-        <p>
-          One search.
-          <br />
-          Established job boards.
-        </p>
-        <div className="sources-list">
-          {sources.map((source) => (
-            <span key={source}>{source}</span>
-          ))}
-        </div>
-        <a href="/about" className="source-note">
-          How we source jobs ↗
-        </a>
-      </div>
-      <section id="jobs" className="jobs-section latest-jobs" aria-labelledby="jobs-heading">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">A good place to start</p>
-            <h2 id="jobs-heading">Your next opportunity.</h2>
-          </div>
-          <a href="/jobs" className="text-link">
-            Browse all {jobs.length.toLocaleString('en-US')} jobs{' '}
-            <ArrowRight size={17} aria-hidden="true" />
-          </a>
-        </div>
-        <div className="discovery-shortcuts" aria-label="Explore jobs by preference">
-          <a href="/jobs">Latest roles</a>
-          <a href="/jobs?salary=1">
-            Salary disclosed <ArrowRight size={14} aria-hidden="true" />
-          </a>
-          <a href="/jobs?experience=junior">Early career</a>
-          <a href="/jobs?type=CONTRACTOR">Contract work</a>
-        </div>
-        <div className="jobs-grid">
-          {visibleJobs.map((job) => (
-            <JobCard key={job.id} job={job} />
-          ))}
-        </div>
-        {!jobs.length && (
-          <div className="empty-state">
-            <h3>No recent listings right now.</h3>
-            <p>Check back after the next source refresh, or explore our job sources.</p>
-            <a href="/about" className="button button-secondary">
-              Explore job sources
-            </a>
-          </div>
+      <Hero facts={{ total: stats.count, sources, newest: stats.newestPostedAt ?? '' }} now={now} />
+
+      <Section
+        id="featured"
+        kicker="Selected this week"
+        title="Engineering roles worth a look"
+        description="English-language developer roles from the past week, favouring listings that state pay and where you can work from. One per company."
+        action={
+          <SectionAction href="/jobs">Browse all {formatCount(stats.count)} jobs</SectionAction>
+        }
+      >
+        {featured.length ? (
+          <>
+            <JobList jobs={featured} now={now} label="Selected engineering roles" />
+            <div className={styles.listFooter}>
+              <p className={styles.listFooterNote}>
+                Dates are the source’s publication date, or its last update when no publication date
+                was given.
+              </p>
+              <ButtonLink href="/jobs" prefetch={false} variant="secondary">
+                Search and filter all jobs
+              </ButtonLink>
+            </div>
+          </>
+        ) : (
+          <EmptyState
+            title="No listings to feature right now"
+            level={3}
+            actions={
+              <ButtonLink href="/jobs" variant="secondary">
+                Browse all jobs
+              </ButtonLink>
+            }
+          >
+            The index is between refreshes, or no recent engineering role qualifies. Every open
+            listing is still in the directory.
+          </EmptyState>
         )}
-        {jobs.length > 0 && (
-          <div className="load-more">
-            <a href="/jobs" className="button button-secondary">
-              Explore all remote jobs <ArrowRight size={17} aria-hidden="true" />
-            </a>
-            <p>Filter by skill, location, experience, and salary.</p>
-          </div>
-        )}
-      </section>
-      <CategoryLinks />
-      <HowItWorks />
-      <FaqSection />
-    </>
+      </Section>
+
+      <Section
+        id="browse"
+        title="Browse the index"
+        description={`Counts are open listings. Country counts include only listings that name the country; ${formatCount(worldwide)} more are open worldwide.`}
+      >
+        <BrowseSections sections={homeBrowseSections()} />
+      </Section>
+
+      <Section id="market" title="The market right now">
+        <MarketNumbers stats={stats} />
+      </Section>
+
+      <Section id="how" title="How the index works" split>
+        <HowItWorks sources={sources} />
+      </Section>
+
+      <Section
+        id="sources"
+        title="Where the listings come from"
+        split
+        description="Public feeds and APIs from established job boards. Every listing names its source and links to the original."
+        action={<SectionAction href="/about">About our sources</SectionAction>}
+      >
+        <SourcesTable counts={sourceCounts(catalog)} total={stats.count} />
+      </Section>
+
+      <Section id="faq" title="Questions" split data-faq-section="">
+        <Faq items={FAQS.map((faq) => ({ question: faq.question, answer: faq.answer }))} />
+      </Section>
+    </div>
   );
 }

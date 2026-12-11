@@ -1,3 +1,13 @@
+import { inRegion, regionsRelated } from './regions';
+import { resolveTech, roleLabel, techLabel } from './vocabulary';
+
+/** Structured pay exactly as the source provided it. Never converted or annualised. */
+export interface SalaryDetails {
+  min?: number;
+  max?: number;
+  currency: string;
+  period: string;
+}
 /** Compact, serializable records used by both frontends. */
 export interface JobSummary {
   id: string;
@@ -16,23 +26,63 @@ export interface JobSummary {
   experience: string;
   employmentType: string;
   archived: boolean;
+  /** https URL of the employer logo; omitted when the source has none. */
+  companyLogo?: string;
+  /** Technology slugs (see taxonomy.ts), strongest evidence first. */
+  skills?: string[];
+  /** Primary role slug (see taxonomy.ts). */
+  role?: string;
+  /** ISO-2 countries the source or the listing's own location text names. */
+  countries?: string[];
+  /** The listing explicitly says it is open worldwide. */
+  worldwide?: boolean;
+  /** Posting language (two letters), only when it is clearly not English. */
+  lang?: string;
+  /** Short card label when it differs from `location`; read it through `displayLocation`. */
+  locationLabel?: string;
 }
-export interface Job extends JobSummary {
+/**
+ * Server-side catalog facts, present on `Job` and `IndexedJob` but not on browser summaries.
+ * All optional so hand-built summaries (tests, saved jobs) remain valid filter input.
+ */
+export interface JobFacts {
+  /** Region slugs the location text names (never expanded into countries). */
+  regions?: string[];
+  /** How `countries` are known: source field, parsed from the listing's text, or both. */
+  geo?: 'source' | 'parsed' | 'mixed';
+  /** Deterministic 0–100 curation score (signals.ts); never used to hide jobs. */
+  quality?: number;
+  /** Canonical company key / URL slug (companies.ts). */
+  companySlug?: string;
+  salaryDetails?: SalaryDetails;
+  /** Cross-source duplicate group id; members share company, title and eligibility. */
+  dupGroup?: string;
+  /** Preference within the duplicate group (0 = best). */
+  dupRank?: number;
+  /** Runtime: slug of the listing shown in place of this duplicate. */
+  duplicateOf?: string;
+  /** Runtime: other sources carrying this primary listing. */
+  alsoListedOn?: string[];
+}
+export interface Job extends JobSummary, JobFacts {
   description: string;
   validThrough?: string;
   applicantCountries: string[];
   applyUrl?: string;
   lastSeenAt?: string;
+  /** Last time the listing was seen in its source feed or verified open at the source. */
+  lastConfirmedOpen?: string;
   firstSeenAt?: string;
   timezoneRestrictions?: string[];
   sourceEmploymentType?: string;
   experienceLevel?: string;
-  companyLogo?: string;
   companyUrl?: string;
   categories?: string[];
   allowSyndication?: boolean;
-  salaryDetails?: { min?: number; max?: number; currency: string; period: string };
 }
+/** Anything the filters, facets and statistics accept: summaries, index records, full jobs. */
+export type CatalogJob = JobSummary & JobFacts;
+
 /** Explicit selection keeps rich source metadata and full descriptions off listing payloads. */
 export function toSummary(job: JobSummary): JobSummary {
   const {
@@ -51,6 +101,13 @@ export function toSummary(job: JobSummary): JobSummary {
     experience,
     employmentType,
     archived,
+    companyLogo,
+    skills,
+    role,
+    countries,
+    worldwide,
+    lang,
+    locationLabel,
   } = job;
   return {
     id,
@@ -68,7 +125,18 @@ export function toSummary(job: JobSummary): JobSummary {
     experience,
     employmentType,
     archived,
+    ...(companyLogo ? { companyLogo } : {}),
+    ...(skills?.length ? { skills } : {}),
+    ...(role ? { role } : {}),
+    ...(countries?.length ? { countries } : {}),
+    ...(worldwide ? { worldwide } : {}),
+    ...(lang ? { lang } : {}),
+    ...(locationLabel ? { locationLabel } : {}),
   };
+}
+/** Short location for cards: the normalised label when one exists, else the source text. */
+export function displayLocation(job: Pick<JobSummary, 'location' | 'locationLabel'>): string {
+  return job.locationLabel || job.location;
 }
 export const DAY = 86_400_000;
 export const MAX_JOB_AGE_DAYS = 30;
@@ -121,17 +189,38 @@ export function legacyJobSlug(job: Pick<JobSummary, 'title' | 'company'>): strin
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
 }
-export function matchesTerm(text: string, term: string): boolean {
-  const escaped = term.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  if (!escaped) return false;
-  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?=$|[^a-z0-9+#])`, 'i').test(text);
+// Compiled once per distinct term; matching runs per job × term on every filter call.
+const termCache = new Map<string, RegExp>();
+function termPattern(term: string): RegExp | undefined {
+  let pattern = termCache.get(term);
+  if (!pattern) {
+    const escaped = term.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!escaped) return undefined;
+    pattern = new RegExp(`(?:^|[^a-z0-9])${escaped}(?=$|[^a-z0-9+#])`, 'i');
+    if (termCache.size >= 512) termCache.clear();
+    termCache.set(term, pattern);
+  }
+  return pattern;
 }
+export function matchesTerm(text: string, term: string): boolean {
+  return termPattern(term)?.test(text) ?? false;
+}
+/**
+ * Share (0–100) of the visitor's skills a listing matches. A term naming a known technology
+ * ("Go", "golang", "k8s") matches the listing's taxonomy skills, which already weigh title, tags
+ * and description evidence. Other terms, and listings without detected skills, fall back to a
+ * whole-word match in the title, tags and skill labels. Excerpts are not used (not in the index).
+ */
 export function matchScore(job: JobSummary, skills: string[]): number {
   if (!skills.length) return 0;
-  const text = `${job.title} ${job.tags.join(' ')} ${job.excerpt}`;
-  return Math.round(
-    (skills.filter((skill) => matchesTerm(text, skill)).length / skills.length) * 100,
-  );
+  let text: string | undefined;
+  const hits = skills.filter((term) => {
+    const slug = resolveTech(term);
+    if (slug && job.skills?.length) return job.skills.includes(slug);
+    text ??= `${job.title} ${job.tags.join(' ')} ${(job.skills ?? []).map(techLabel).join(' ')}`;
+    return matchesTerm(text, term);
+  }).length;
+  return Math.round((hits / skills.length) * 100);
 }
 export interface JobFilters {
   query: string;
@@ -142,6 +231,16 @@ export interface JobFilters {
   salary: boolean;
   source: string;
   sort: string;
+  /** Technology slug (`skill=go`). */
+  skill?: string;
+  /** Role slug (`role=backend`). */
+  role?: string;
+  /** ISO-2 code (`country=DE`). Matches listed-or-worldwide unless `strict`. */
+  country?: string;
+  /** Region slug (`region=europe`). Matches named-or-member-country-or-worldwide unless `strict`. */
+  region?: string;
+  /** `strict=1`: only jobs that explicitly list the country/region; excludes worldwide jobs. */
+  strict?: boolean;
 }
 export const DEFAULT_FILTERS: JobFilters = {
   query: '',
@@ -153,8 +252,16 @@ export const DEFAULT_FILTERS: JobFilters = {
   source: '',
   sort: 'newest',
 };
+export const SORTS = ['newest', 'company', 'salary'] as const;
+const SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export function filtersFromParams(params: URLSearchParams): JobFilters {
-  return {
+  const slug = (key: string) => {
+    const value = (params.get(key) || '').trim().toLowerCase();
+    return SLUG.test(value) ? value : '';
+  };
+  const country = (params.get('country') || '').trim().toUpperCase();
+  const sort = params.get('sort') || '';
+  const filters: JobFilters = {
     query: (params.get('q') || '').slice(0, 150),
     location: (params.get('location') || '').trim().slice(0, 100),
     experience: ['junior', 'mid', 'senior', 'lead', 'intern'].includes(
@@ -176,8 +283,15 @@ export function filtersFromParams(params: URLSearchParams): JobFilters {
     days: ['1', '7', '30'].includes(params.get('days') || '') ? params.get('days')! : '',
     salary: params.get('salary') === '1',
     source: (params.get('source') || '').slice(0, 50),
-    sort: params.get('sort') === 'company' ? 'company' : 'newest',
+    sort: (SORTS as readonly string[]).includes(sort) ? sort : 'newest',
   };
+  // New facets are added only when present so pre-existing filter objects round-trip unchanged.
+  if (slug('skill')) filters.skill = slug('skill');
+  if (slug('role')) filters.role = slug('role');
+  if (/^[A-Z]{2}$/.test(country)) filters.country = country;
+  if (slug('region')) filters.region = slug('region');
+  if (params.get('strict') === '1' && (filters.country || filters.region)) filters.strict = true;
+  return filters;
 }
 export function filtersToParams(filters: JobFilters): URLSearchParams {
   const params = new URLSearchParams();
@@ -188,34 +302,192 @@ export function filtersToParams(filters: JobFilters): URLSearchParams {
   if (filters.days) params.set('days', filters.days);
   if (filters.salary) params.set('salary', '1');
   if (filters.source) params.set('source', filters.source);
+  if (filters.skill) params.set('skill', filters.skill);
+  if (filters.role) params.set('role', filters.role);
+  if (filters.country) params.set('country', filters.country);
+  if (filters.region) params.set('region', filters.region);
+  if (filters.strict && (filters.country || filters.region)) params.set('strict', '1');
   if (filters.sort !== 'newest') params.set('sort', filters.sort);
   return params;
 }
-export function filterJobs(
-  jobs: JobSummary[],
+
+// Lowercased search text per listing, built once and reused across requests. Keyed by slug and
+// validated against the source fields so edited or re-created records never read stale text.
+// Covers title, company, skill and role labels, tags and location; excerpts are deliberately
+// excluded so index records (no excerpt) and full records (with one) search identically.
+interface Haystack {
+  title: string;
+  company: string;
+  location: string;
+  locationLabel?: string;
+  role?: string;
+  tags: string[];
+  skills?: string[];
+  text: string;
+}
+const sameList = (a: string[] | undefined, b: string[] | undefined) =>
+  a === b || (a ?? []).join('\u0000') === (b ?? []).join('\u0000');
+const haystacks = new Map<string, Haystack>();
+export function searchText(job: JobSummary): string {
+  const cached = haystacks.get(job.slug);
+  if (
+    cached &&
+    cached.title === job.title &&
+    cached.company === job.company &&
+    cached.location === job.location &&
+    cached.locationLabel === job.locationLabel &&
+    cached.role === job.role &&
+    sameList(cached.tags, job.tags) &&
+    sameList(cached.skills, job.skills)
+  )
+    return cached.text;
+  const text = [
+    job.title,
+    job.company,
+    ...(job.skills ?? []).map(techLabel),
+    job.role ? roleLabel(job.role) : '',
+    ...job.tags,
+    job.location,
+    job.locationLabel ?? '',
+  ]
+    .join(' ')
+    .toLowerCase();
+  if (haystacks.size >= 50_000) haystacks.clear();
+  haystacks.set(job.slug, {
+    title: job.title,
+    company: job.company,
+    location: job.location,
+    locationLabel: job.locationLabel,
+    role: job.role,
+    tags: job.tags,
+    skills: job.skills,
+    text,
+  });
+  return text;
+}
+
+/** A free-text term compiled once per query: substring pre-check, then the boundary regex. */
+export function compileTerm(term: string): (text: string) => boolean {
+  const lower = term.trim().toLowerCase();
+  const pattern = termPattern(lower);
+  if (!pattern) return () => false;
+  return (text) => text.includes(lower) && pattern.test(text);
+}
+
+/** Whether a job lists `code`, or (unless strict) is explicitly open worldwide. */
+export function countryMatch(job: CatalogJob, code: string, strict = false): boolean {
+  return Boolean(job.countries?.includes(code) || (!strict && job.worldwide));
+}
+/**
+ * How a job relates to a region: it names that region (or one nested with it, e.g. "EU" for
+ * Europe or "EMEA" for Europe), lists a country inside it, or is explicitly worldwide.
+ */
+export function regionMatch(
+  job: CatalogJob,
+  slug: string,
+): 'named' | 'country' | 'worldwide' | undefined {
+  if (job.regions?.some((region) => regionsRelated(region, slug))) return 'named';
+  if (job.countries?.some((code) => inRegion(code, slug))) return 'country';
+  return job.worldwide ? 'worldwide' : undefined;
+}
+
+export type FilterDimension =
+  | 'query'
+  | 'location'
+  | 'experience'
+  | 'employmentType'
+  | 'source'
+  | 'salary'
+  | 'days'
+  | 'skill'
+  | 'role'
+  | 'country'
+  | 'region';
+export type JobPredicate = (job: CatalogJob) => boolean;
+
+/** One predicate per active filter, with search terms and regexes compiled once. */
+export function compileFilters(
   filters: JobFilters,
   now = Date.now(),
-): JobSummary[] {
-  const terms = filters.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return jobs
-    .filter((job) => {
-      const text = `${job.title} ${job.company} ${job.tags.join(' ')} ${job.excerpt}`.toLowerCase();
+): Partial<Record<FilterDimension, JobPredicate>> {
+  const terms = filters.query.trim().toLowerCase().split(/\s+/).filter(Boolean).map(compileTerm);
+  const location = filters.location.trim();
+  const strict = Boolean(filters.strict);
+  const days = Number(filters.days) * DAY;
+  const result: Partial<Record<FilterDimension, JobPredicate>> = {};
+  if (location) {
+    const pattern = termPattern(location);
+    result.location = (job) => Boolean(pattern?.test(job.location));
+  }
+  if (filters.experience) result.experience = (job) => job.experience === filters.experience;
+  if (filters.employmentType)
+    result.employmentType = (job) => job.employmentType === filters.employmentType;
+  if (filters.source) result.source = (job) => job.source === filters.source;
+  if (filters.salary) result.salary = (job) => Boolean(job.salary);
+  if (filters.days)
+    result.days = (job) => {
       const age = now - Date.parse(job.posted_at);
-      return (
-        terms.every((term) => matchesTerm(text, term)) &&
-        (!filters.location || matchesTerm(job.location, filters.location)) &&
-        (!filters.experience || job.experience === filters.experience) &&
-        (!filters.employmentType || job.employmentType === filters.employmentType) &&
-        (!filters.source || job.source === filters.source) &&
-        (!filters.salary || Boolean(job.salary)) &&
-        (!filters.days || (age >= 0 && age <= Number(filters.days) * DAY))
-      );
-    })
-    .sort((a, b) =>
-      filters.sort === 'company'
-        ? a.company.localeCompare(b.company)
-        : (Date.parse(b.posted_at) || 0) - (Date.parse(a.posted_at) || 0),
-    );
+      return age >= 0 && age <= days;
+    };
+  if (filters.skill) result.skill = (job) => Boolean(job.skills?.includes(filters.skill!));
+  if (filters.role) result.role = (job) => job.role === filters.role;
+  if (filters.country) result.country = (job) => countryMatch(job, filters.country!, strict);
+  if (filters.region)
+    result.region = (job) => {
+      const match = regionMatch(job, filters.region!);
+      return Boolean(match && (!strict || match !== 'worldwide'));
+    };
+  // Last: Object.values keeps insertion order, so cheap equality checks run first.
+  if (terms.length)
+    result.query = (job) => {
+      const text = searchText(job);
+      return terms.every((test) => test(text));
+    };
+  return result;
+}
+
+/** Comparable annual USD amount (max, else min) for structured pay; undefined otherwise. */
+export function annualUsd(job: CatalogJob): number | undefined {
+  const pay = job.salaryDetails;
+  if (!pay || pay.currency !== 'USD' || pay.period !== 'YEAR') return undefined;
+  return pay.max ?? pay.min;
+}
+const collator = new Intl.Collator();
+const UTC_DAY = (time: number) => Math.floor(time / DAY);
+
+/**
+ * Sort a filtered list.
+ * - newest (default): by UTC posting day, then quality within the day, then exact time.
+ * - company: company A–Z.
+ * - salary: structured annual USD pay (highest first), then other structured pay, then salary
+ *   text only, then undisclosed; each tier by newest. Currencies are never converted.
+ */
+export function sortJobs<T extends CatalogJob>(jobs: T[], sort: string): T[] {
+  if (sort === 'company') return jobs.sort((a, b) => collator.compare(a.company, b.company));
+  const keyed = jobs.map((job) => {
+    const time = Date.parse(job.posted_at) || 0;
+    const usd = annualUsd(job);
+    const tier = usd !== undefined ? 0 : job.salaryDetails ? 1 : job.salary ? 2 : 3;
+    return { job, time, day: UTC_DAY(time), quality: job.quality ?? 0, usd: usd ?? 0, tier };
+  });
+  keyed.sort(
+    sort === 'salary'
+      ? (a, b) => a.tier - b.tier || b.usd - a.usd || b.time - a.time
+      : (a, b) => b.day - a.day || b.quality - a.quality || b.time - a.time,
+  );
+  return keyed.map(({ job }) => job);
+}
+
+export function filterJobs<T extends CatalogJob>(
+  jobs: T[],
+  filters: JobFilters,
+  now = Date.now(),
+): T[] {
+  const predicates = Object.values(compileFilters(filters, now));
+  return sortJobs(
+    jobs.filter((job) => predicates.every((test) => test(job))),
+    filters.sort,
+  );
 }
 export function displayDate(value: string): string {
   const date = new Date(value);

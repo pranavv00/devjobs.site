@@ -1,0 +1,249 @@
+/* Landing-page furniture. Everything else comes from the ui/ and jobs/ components. */
+
+/* "Data refreshed …" line inside the running head. */
+.refreshed {
+  white-space: nowrap;
+}
+
+/* Centered follow-up action under a job list. */
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+  margin-top: var(--space-6);
+}
+.moreNote {
+  max-width: 36rem;
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+
+/* Related-page groups: an h3 label over each LinkGrid. */
+.groups {
+  display: grid;
+  gap: var(--space-8);
+}
+.groupTitle {
+  margin-bottom: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-3);
+}
+
+/* Methodology and small print. */
+.method {
+  max-width: var(--prose-max);
+  color: var(--color-ink-2);
+}
+.method p + p {
+  margin-top: var(--space-3);
+}
+.method a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* A note under a job list ("also has N listings outside engineering"). */
+.afterList {
+  max-width: 40rem;
+  margin-top: var(--space-6);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+
+/* Company header: logo beside the h1; above it on narrow screens, where a long legal name
+   would otherwise leave the logo floating beside a six-line title. */
+.companyTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+@media (max-width: 47.99rem) {
+  .companyTitle {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+}
+.companyTitle > :first-child {
+  flex: none;
+}
+.companyName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.companyName.long {
+  font-size: var(--text-2xl);
+  line-height: var(--leading-snug);
+}
+
+/* A–Z index: a ruled strip of letters that share the row evenly. On a phone it wraps to a few
+   rows of 44px targets rather than scrolling sideways and hiding half the alphabet. */
+.letters {
+  margin-bottom: var(--space-8);
+  border-block: 1px solid var(--color-rule);
+}
+.letters ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--tap), 1fr));
+}
+.letters a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.letters a:hover {
+  background: var(--color-sunken);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.letter {
+  scroll-margin-top: calc(var(--header-height) + var(--space-4));
+}
+.letter + .letter {
+  margin-top: var(--space-8);
+}
+.letterTitle {
+  margin-bottom: var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 500;
+}
+
+/* Inline links inside table cells. */
+.cellLink {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule-strong);
+  text-underline-offset: 0.2em;
+}
+.cellLink:hover {
+  text-decoration-color: currentColor;
+}
+.muted {
+  color: var(--color-ink-3);
+}
+
+/* Feed link in the page header. */
+.feed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule-strong);
+  text-underline-offset: 0.25em;
+}
+.feed:hover {
+  color: var(--color-ink);
+  text-decoration-color: currentColor;
+}
+
+/* Two tables side by side on wide screens. */
+.pair {
+  display: grid;
+  gap: var(--space-10);
+}
+@media (min-width: 64rem) {
+  .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Facts table values: mono figures that may wrap (lists such as "TypeScript 62% · AWS 31%"). */
+.factValue {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Header links row (RSS): under the lede, before the stat strip. */
+.headerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin-top: calc(-1 * var(--space-3));
+  margin-bottom: var(--space-3);
+}
+
+/* Distribution bars: a hairline track with an ink fill, figure to the right. */
+.shareBar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  width: 100%;
+}
+.shareTrack {
+  position: relative;
+  flex: 1 1 auto;
+  max-width: 8rem;
+  height: 0.375rem;
+  background: var(--color-rule);
+  border-radius: 1px;
+  overflow: hidden;
+}
+.shareFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--color-ink-3);
+}
+.shareValue {
+  min-width: 3.5ch;
+  text-align: right;
+}
+@media (max-width: 39.99rem) {
+  .shareBar {
+    justify-content: flex-start;
+    flex-direction: row-reverse;
+  }
+  .shareValue {
+    text-align: left;
+  }
+}
+
+/* Folded remainder of a long list: a full-width row that reads as the list's last entry. */
+.fold > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-rule);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+.fold > summary::before {
+  content: '+';
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  font-family: var(--font-mono);
+  color: var(--color-ink-3);
+}
+.fold[open] > summary::before {
+  content: '−';
+}
+.fold > summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

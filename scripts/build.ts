@@ -7,8 +7,7 @@
  */
 import { spawnSync } from 'node:child_process';
 
-const truthy = (value: string | undefined) =>
-  Boolean(value) && value !== '0' && value !== 'false';
+const truthy = (value: string | undefined) => Boolean(value) && value !== '0' && value !== 'false';
 
 // Workers Builds does not always expose WORKERS_CI to the build command, so also detect its
 // build image (HOME=/opt/buildhome). Set DEVJOBS_TARGET=cloudflare|next to force a target.

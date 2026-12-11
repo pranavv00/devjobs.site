@@ -12,7 +12,7 @@
     "prebuild": "npm run data",
     "build": "tsx scripts/build.ts",
     "start": "next start",
-    "build:cloudflare": "opennextjs-cloudflare build && tsx scripts/stage-cloudflare-assets.ts",
+    "build:cloudflare": "opennextjs-cloudflare build && tsx scripts/stage-cloudflare-assets.ts && tsx scripts/check-worker-size.ts",
     "preview:cloudflare": "npm run build:cloudflare && wrangler dev",
     "deploy:cloudflare": "npm run build:cloudflare && wrangler deploy",
     "lint": "eslint . --max-warnings=0",
@@ -25,7 +25,8 @@
     "check:python": "python3 -m unittest discover -s agent/tests -v",
     "format": "prettier --write . --ignore-unknown",
     "format:check": "prettier --check . --ignore-unknown",
-    "verify:build": "python3 scripts/verify_build.py"
+    "seo:notify": "tsx scripts/seo/notify.ts",
+    "seo:audit": "tsx scripts/seo/audit.ts"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.20.19",

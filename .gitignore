@@ -48,3 +48,6 @@ src/generated/
 .wrangler/
 .dev.vars*
 !.dev.vars.example
+
+# Claude Code agent worktrees
+.claude/worktrees/

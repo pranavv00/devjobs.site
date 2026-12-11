@@ -1,0 +1,410 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  DEFAULT_FILTERS,
+  compileTerm,
+  displayLocation,
+  filterJobs,
+  filtersFromParams,
+  filtersToParams,
+  matchesTerm,
+  sortJobs,
+  toSummary,
+  type CatalogJob,
+  type JobFilters,
+} from '../src/shared/jobs';
+import { facetCounts } from '../src/shared/facets';
+import { percent } from '../src/shared/hub-format';
+import { countryCounts, jobStats, percentile, salaryStats } from '../src/shared/stats';
+import { buildCompanies, selectFeatured } from '../src/shared/curation';
+import { relatedJobs } from '../src/shared/related-jobs';
+
+const NOW = Date.parse('2026-10-21T12:00:00Z');
+let n = 0;
+function job(fields: Partial<CatalogJob> = {}): CatalogJob {
+  n++;
+  return {
+    id: `j${n}`,
+    slug: `job-${n}`,
+    title: 'Backend Engineer',
+    company: 'Acme',
+    url: `https://example.com/${n}`,
+    source: 'Jobicy',
+    posted_at: '2026-10-20T10:00:00Z',
+    salary: '',
+    location: 'Remote',
+    tags: [],
+    excerpt: '',
+    experience: '',
+    employmentType: 'FULL_TIME',
+    archived: false,
+    ...fields,
+  };
+}
+
+test('URL params: legacy params behave as before, new facets round-trip, junk is rejected', () => {
+  const legacy = { ...DEFAULT_FILTERS, query: 'React', salary: true, sort: 'company' };
+  assert.deepEqual(filtersFromParams(filtersToParams(legacy)), legacy);
+  assert.equal(filtersToParams(legacy).toString(), 'q=React&salary=1&sort=company');
+  const full: JobFilters = {
+    ...DEFAULT_FILTERS,
+    skill: 'go',
+    role: 'backend',
+    country: 'DE',
+    region: 'europe',
+    strict: true,
+    sort: 'salary',
+  };
+  assert.deepEqual(filtersFromParams(filtersToParams(full)), full);
+  const junk = filtersFromParams(
+    new URLSearchParams('skill=<script>&role=a%20b&country=Germany&region=../x&strict=1&sort=evil'),
+  );
+  assert.deepEqual(junk, DEFAULT_FILTERS);
+  assert.equal(filtersFromParams(new URLSearchParams('country=de')).country, 'DE');
+});
+
+test('compiled terms match exactly like matchesTerm', () => {
+  const texts = ['C++ and C# .NET', 'Django', 'JavaScript', 'paid email campaign', 'node.js dev'];
+  for (const term of ['c++', 'c#', '.net', 'go', 'java', 'ai', 'node.js', 'dev'])
+    for (const text of texts)
+      assert.equal(
+        compileTerm(term)(text.toLowerCase()),
+        matchesTerm(text, term),
+        `${term} in ${text}`,
+      );
+});
+
+test('country filter: eligible (listed or worldwide) by default, strict on request', () => {
+  const de = job({ countries: ['DE'] });
+  const world = job({ worldwide: true });
+  const europe = job({ regions: ['europe'] });
+  const us = job({ countries: ['US'] });
+  const jobs = [de, world, europe, us];
+  const ids = (filters: Partial<JobFilters>) =>
+    filterJobs(jobs, { ...DEFAULT_FILTERS, ...filters }, NOW).map((j) => j.id);
+  assert.deepEqual(ids({ country: 'DE' }).sort(), [de.id, world.id].sort());
+  assert.deepEqual(ids({ country: 'DE', strict: true }), [de.id]);
+  // A region word is never treated as a country.
+  assert.ok(!ids({ country: 'DE' }).includes(europe.id));
+  // Region: names it, or lists a member country, or worldwide (unless strict).
+  assert.deepEqual(ids({ region: 'europe' }).sort(), [de.id, world.id, europe.id].sort());
+  assert.deepEqual(ids({ region: 'europe', strict: true }).sort(), [de.id, europe.id].sort());
+  // "Europe" contains the EU, so a Europe-wide listing is eligible from an EU country.
+  assert.deepEqual(ids({ region: 'eu' }).sort(), [de.id, world.id, europe.id].sort());
+  assert.deepEqual(ids({ region: 'apac' }), [world.id]);
+  assert.deepEqual(countryCounts(jobs, 'DE'), {
+    listed: 1,
+    targeted: 1,
+    panRegional: 0,
+    targetedMax: 12,
+    worldwide: 1,
+    regionOnly: 1,
+  });
+});
+
+test('targeted country counts separate short country lists from pan-regional ones', () => {
+  // Shape of the Albania/Andorra/Anguilla case: long Himalayas lists name every member country.
+  const panEurope = 'AL AD AT BE BG HR CY CZ DK EE FI FR DE GR'.split(' ');
+  const jobs = [
+    job({ countries: ['AL'] }),
+    job({ countries: ['AL', 'XK', 'MK'] }),
+    job({ countries: panEurope }),
+    job({ countries: panEurope }),
+    job({ countries: ['DE', 'AT', 'CH'] }),
+  ];
+  const albania = countryCounts(jobs, 'AL');
+  assert.deepEqual([albania.listed, albania.targeted, albania.panRegional], [4, 2, 2]);
+  // N is a parameter; a 14-country list counts as targeted with N = 14.
+  assert.equal(countryCounts(jobs, 'AL', 14).targeted, 4);
+  const stats = jobStats(jobs, { now: NOW });
+  const count = (list: { key: string; count: number }[], key: string) =>
+    list.find((entry) => entry.key === key)?.count ?? 0;
+  assert.equal(count(stats.countries, 'AL'), 4);
+  assert.equal(count(stats.countriesTargeted, 'AL'), 2);
+  assert.equal(count(stats.countriesTargeted, 'AD'), 0);
+  assert.equal(count(stats.countriesTargeted, 'DE'), 1);
+  assert.equal(count(jobStats(jobs, { now: NOW, targetedMax: 14 }).countriesTargeted, 'AD'), 2);
+});
+
+test('skill, role and existing filters combine', () => {
+  const go = job({ skills: ['go'], role: 'backend', experience: 'senior', salary: '$1' });
+  const rust = job({ skills: ['rust'], role: 'backend' });
+  const fe = job({ skills: ['react'], role: 'frontend', source: 'Himalayas' });
+  const jobs = [go, rust, fe];
+  const ids = (filters: Partial<JobFilters>) =>
+    filterJobs(jobs, { ...DEFAULT_FILTERS, ...filters }, NOW).map((j) => j.id);
+  assert.deepEqual(ids({ skill: 'go' }), [go.id]);
+  assert.deepEqual(ids({ role: 'backend' }).sort(), [go.id, rust.id].sort());
+  assert.deepEqual(ids({ role: 'backend', experience: 'senior', salary: true }), [go.id]);
+  assert.deepEqual(ids({ source: 'Himalayas' }), [fe.id]);
+});
+
+test('sorting: newest by day then quality; salary never mixes currencies', () => {
+  const sameDayLow = job({ posted_at: '2026-10-20T11:00:00Z', quality: 10 });
+  const sameDayHigh = job({ posted_at: '2026-10-20T09:00:00Z', quality: 90 });
+  const yesterday = job({ posted_at: '2026-10-19T23:00:00Z', quality: 100 });
+  assert.deepEqual(
+    sortJobs([yesterday, sameDayLow, sameDayHigh], 'newest').map((j) => j.id),
+    [sameDayHigh.id, sameDayLow.id, yesterday.id],
+  );
+  // Without quality (browser summaries) the order is exactly newest-first, as before.
+  const plain = [yesterday, sameDayHigh, sameDayLow].map(toSummary);
+  assert.deepEqual(
+    sortJobs(plain, 'newest').map((j) => j.id),
+    [sameDayLow.id, sameDayHigh.id, yesterday.id],
+  );
+  const usdHigh = job({
+    salaryDetails: { min: 150_000, max: 200_000, currency: 'USD', period: 'YEAR' },
+  });
+  const usdLow = job({
+    salaryDetails: { min: 90_000, max: 100_000, currency: 'USD', period: 'YEAR' },
+  });
+  const eur = job({ salaryDetails: { min: 900_000, currency: 'EUR', period: 'YEAR' } });
+  const text = job({ salary: '$50/hour' });
+  const none = job();
+  assert.deepEqual(
+    sortJobs([none, text, eur, usdLow, usdHigh], 'salary').map((j) => j.id),
+    [usdHigh.id, usdLow.id, eur.id, text.id, none.id],
+  );
+  assert.equal(filtersFromParams(new URLSearchParams('sort=salary')).sort, 'salary');
+});
+
+test('facet counts exclude their own dimension and keep worldwide separate', () => {
+  const jobs = [
+    job({ skills: ['go'], role: 'backend', countries: ['DE'], experience: 'senior' }),
+    job({ skills: ['go', 'rust'], role: 'backend', worldwide: true }),
+    job({ skills: ['react'], role: 'frontend', countries: ['US'], regions: ['europe'] }),
+    job({ skills: ['go'], role: 'devops', archived: false, posted_at: '2026-09-01T00:00:00Z' }),
+  ];
+  const facets = facetCounts(jobs, { ...DEFAULT_FILTERS, skill: 'go', role: 'backend' }, NOW);
+  assert.equal(facets.total, 2);
+  // Skill counts ignore the skill filter but respect the role filter.
+  assert.deepEqual(facets.skill, { go: 2, rust: 1 });
+  // Role counts ignore the role filter but respect the skill filter.
+  assert.deepEqual(facets.role, { backend: 2, devops: 1 });
+  assert.deepEqual(facets.country, { DE: 1 });
+  assert.equal(facets.worldwide, 1);
+  assert.deepEqual(facets.region.europe, { named: 0, viaCountries: 1 });
+  assert.deepEqual(facets.days, { '1': 0, '7': 2, '30': 2 }); // posted 26 h before NOW
+  const open = facetCounts(jobs, DEFAULT_FILTERS, NOW);
+  assert.equal(open.total, 4);
+  assert.deepEqual(open.region.europe, { named: 1, viaCountries: 1 });
+  assert.deepEqual(open.region.emea, { named: 1, viaCountries: 1 });
+  assert.deepEqual(open.region['north-america'], { named: 0, viaCountries: 1 });
+});
+
+test('salary statistics: annual USD only, n with every figure, null below the sample', () => {
+  const usd = (min: number, max: number) =>
+    job({ salaryDetails: { min, max, currency: 'USD', period: 'YEAR' }, salary: 'x' });
+  const jobs = [
+    ...[100, 110, 120, 130, 140, 150, 160, 170, 180, 190].map((k) =>
+      usd(k * 1000, k * 1000 + 20_000),
+    ),
+    job({ salaryDetails: { min: 50, max: 80, currency: 'USD', period: 'HOUR' } }),
+    job({ salaryDetails: { min: 90_000, max: 120_000, currency: 'EUR', period: 'YEAR' } }),
+    job({ salaryDetails: { min: 5_000, max: 6_000, currency: 'USD', period: 'YEAR' } }),
+    job({ salary: 'Competitive' }),
+    job(),
+  ];
+  const stats = salaryStats(jobs, 10);
+  assert.deepEqual(stats.disclosed, { n: 14, share: 14 / 15 });
+  assert.deepEqual(stats.structured, { n: 13, share: 13 / 15 });
+  assert.deepEqual(stats.annualUsd, {
+    n: 10,
+    p25: 132_500,
+    median: 155_000,
+    p75: 177_500,
+    typicalMin: { n: 10, value: 145_000 },
+    typicalMax: { n: 10, value: 165_000 },
+    excluded: 1,
+    // The hourly USD and the annual EUR postings: shown as "another currency or period".
+    otherUnits: 2,
+  });
+  assert.equal(salaryStats(jobs.slice(0, 9), 10).annualUsd, null);
+  assert.equal(percentile([1, 2, 3, 4], 0.5), 2.5);
+});
+
+test('pay shares are rounded once, for display', () => {
+  // 65 of 169 is 38.46 %: rounding the share to 0.385 first displayed it as 39 %.
+  const jobs = Array.from({ length: 169 }, (_, i) => job(i < 65 ? { salary: 'x' } : {}));
+  assert.equal(percent(salaryStats(jobs).disclosed.share), '38%');
+});
+
+test('job statistics are deterministic and keep worldwide out of country counts', () => {
+  const jobs = [
+    job({
+      skills: ['go'],
+      role: 'backend',
+      countries: ['US'],
+      company: 'Bjak',
+      companySlug: 'bjak',
+      posted_at: '2026-10-21T06:00:00Z',
+    }),
+    job({
+      skills: ['go', 'aws'],
+      role: 'backend',
+      worldwide: true,
+      company: 'BJAK',
+      companySlug: 'bjak',
+    }),
+    job({
+      skills: ['aws'],
+      role: 'devops',
+      regions: ['europe'],
+      company: 'Bjak',
+      companySlug: 'bjak',
+      experience: 'senior',
+    }),
+    job({
+      role: 'devops',
+      company: 'Other',
+      posted_at: '2026-10-01T00:00:00Z',
+      source: 'Himalayas',
+    }),
+  ];
+  const stats = jobStats(jobs, { now: NOW, top: 5 });
+  assert.equal(stats.count, 4);
+  assert.equal(stats.new24h, 1);
+  assert.equal(stats.new7d, 3);
+  assert.equal(stats.newestPostedAt, '2026-10-21T06:00:00.000Z');
+  assert.deepEqual(stats.skills, [
+    { key: 'aws', count: 2 },
+    { key: 'go', count: 2 },
+  ]);
+  assert.deepEqual(stats.roles, [
+    { key: 'backend', count: 2 },
+    { key: 'devops', count: 2 },
+  ]);
+  assert.deepEqual(stats.companies[0], { key: 'bjak', count: 3, name: 'Bjak' });
+  assert.deepEqual(stats.countries, [{ key: 'US', count: 1 }]);
+  assert.equal(stats.worldwide, 1);
+  assert.equal(stats.unknownLocation, 1);
+  assert.deepEqual(
+    stats.regions.find((r) => r.key === 'europe'),
+    { key: 'europe', named: 1, viaCountries: 0 },
+  );
+  assert.deepEqual(stats.sources, [
+    { key: 'Jobicy', count: 3 },
+    { key: 'Himalayas', count: 1 },
+  ]);
+  assert.equal(stats.salary.annualUsd, null);
+  assert.deepEqual(jobStats(jobs, { now: NOW, top: 5 }), stats);
+});
+
+test('featured: tech, English, recent, one per company, mixed sources, no duplicates', () => {
+  const pool = [
+    ...Array.from({ length: 10 }, (_, i) =>
+      job({
+        role: 'backend',
+        company: `H${i}`,
+        companySlug: `h${i}`,
+        source: 'Himalayas',
+        quality: 90,
+      }),
+    ),
+    job({ role: 'backend', company: 'J1', companySlug: 'j1', quality: 50 }),
+    job({ role: 'backend', company: 'J1', companySlug: 'j1', quality: 49 }),
+    job({ role: 'frontend', company: 'J2', companySlug: 'j2', quality: 40 }),
+    job({ role: 'sales-marketing', company: 'S', companySlug: 's', quality: 100 }),
+    job({ role: 'backend', company: 'P', companySlug: 'p', lang: 'pt', quality: 100 }),
+    job({ role: 'backend', company: 'D', companySlug: 'd', duplicateOf: 'x', quality: 100 }),
+    job({ role: 'backend', company: 'Old', companySlug: 'old', posted_at: '2026-08-01T00:00:00Z' }),
+  ];
+  const picked = selectFeatured(pool, 6, NOW);
+  assert.equal(picked.length, 6);
+  // Only two other employers qualify, so the per-source cap (3) relaxes before a company repeats.
+  assert.equal(picked.filter((j) => j.source === 'Himalayas').length, 4);
+  assert.deepEqual(
+    selectFeatured(pool, 4, NOW).filter((j) => j.source === 'Himalayas').length,
+    2,
+    'with enough diversity no source exceeds half',
+  );
+  assert.equal(new Set(picked.map((j) => j.companySlug)).size, 6);
+  for (const j of picked) assert.ok(!['s', 'p', 'd', 'old'].includes(j.companySlug!));
+});
+
+test('company registry merges spellings and summarises activity', () => {
+  const companies = buildCompanies([
+    job({
+      company: 'Bjak',
+      companySlug: 'bjak',
+      skills: ['swift'],
+      role: 'ios',
+      companyLogo: 'https://l/1.png',
+    }),
+    job({
+      company: 'BJAK',
+      companySlug: 'bjak',
+      skills: ['swift', 'kotlin'],
+      role: 'mobile',
+      worldwide: true,
+    }),
+    job({ company: 'Bjak', companySlug: 'bjak', countries: ['MY'], role: 'ios' }),
+    job({ company: 'Other', companySlug: 'other' }),
+  ]);
+  assert.equal(companies[0].slug, 'bjak');
+  assert.equal(companies[0].name, 'Bjak');
+  assert.deepEqual(companies[0].aliases, ['BJAK', 'Bjak']);
+  assert.equal(companies[0].jobs, 3);
+  assert.equal(companies[0].logo, 'https://l/1.png');
+  assert.deepEqual(companies[0].skills[0], { key: 'swift', count: 2 });
+  assert.deepEqual(companies[0].roles[0], { key: 'ios', count: 2 });
+  assert.deepEqual(companies[0].countries, [{ key: 'MY', count: 1 }]);
+  assert.equal(companies[0].worldwide, 1);
+});
+
+test('related jobs use taxonomy role and skills, skip duplicates of the same opening', () => {
+  const self = job({ role: 'backend', skills: ['go', 'kubernetes'], dupGroup: 'g1' });
+  const sameRoleSkills = job({
+    role: 'backend',
+    skills: ['go'],
+    company: 'B',
+    posted_at: '2026-10-01T00:00:00Z',
+  });
+  const skillOnly = job({ role: 'frontend', skills: ['go'], company: 'C' });
+  const roleOnly = job({ role: 'backend', skills: [], company: 'D' });
+  const duplicate = job({
+    role: 'backend',
+    skills: ['go', 'kubernetes'],
+    company: 'E',
+    dupGroup: 'g1',
+  });
+  const unrelated = job({ role: 'sales-marketing', skills: [], company: 'F' });
+  assert.deepEqual(
+    relatedJobs(self, [unrelated, duplicate, roleOnly, skillOnly, sameRoleSkills]).map((j) => j.id),
+    [sameRoleSkills.id, roleOnly.id, skillOnly.id],
+  );
+});
+
+test('summaries carry the UI contract fields only when present', () => {
+  const summary = toSummary(
+    job({
+      companyLogo: 'https://l/1.png',
+      skills: ['go'],
+      role: 'backend',
+      countries: ['DE'],
+      worldwide: false,
+      lang: 'de',
+      locationLabel: 'Germany',
+      quality: 80,
+      regions: ['europe'],
+      companySlug: 'acme',
+      salaryDetails: { min: 1, currency: 'USD', period: 'YEAR' },
+    }),
+  );
+  assert.deepEqual(
+    Object.keys(summary).filter((key) =>
+      ['companyLogo', 'skills', 'role', 'countries', 'worldwide', 'lang', 'locationLabel'].includes(
+        key,
+      ),
+    ),
+    ['companyLogo', 'skills', 'role', 'countries', 'lang', 'locationLabel'],
+  );
+  for (const key of ['quality', 'regions', 'companySlug', 'salaryDetails'])
+    assert.ok(!(key in summary), key);
+  assert.equal(displayLocation(summary), 'Germany');
+  assert.equal(displayLocation(toSummary(job({ location: 'Berlin' }))), 'Berlin');
+  const bare = toSummary(job({ companyLogo: '', skills: [], countries: [] }));
+  for (const key of ['companyLogo', 'skills', 'countries', 'worldwide', 'lang'])
+    assert.ok(!(key in bare), key);
+});

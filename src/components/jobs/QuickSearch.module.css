@@ -1,0 +1,99 @@
+.wrap {
+  max-width: 44rem;
+}
+.form {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-2);
+  padding: var(--space-1);
+  border: 1px solid var(--color-rule-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+.form:hover {
+  border-color: var(--color-ink-2);
+}
+.form:focus-within {
+  border-color: var(--color-focus);
+  box-shadow: 0 0 0 1px var(--color-focus);
+}
+.icon {
+  position: absolute;
+  top: 50%;
+  left: var(--space-4);
+  translate: 0 -50%;
+  color: var(--color-ink-3);
+  pointer-events: none;
+}
+.input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0 var(--space-3) 0 calc(var(--space-4) + 1.75rem);
+  border: 0;
+  background: transparent;
+  font-size: var(--text-md);
+}
+.input::placeholder {
+  color: var(--color-ink-3);
+  opacity: 1;
+}
+/* The form draws the focus ring for the field. */
+.input:focus-visible {
+  outline: none;
+}
+.submit {
+  flex: none;
+}
+.lg .input {
+  min-height: 3.25rem;
+  font-size: var(--text-lg);
+}
+.lg .submit {
+  min-height: 3.25rem;
+  padding-inline: var(--space-6);
+}
+.popular {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+}
+.popularLabel {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-3);
+}
+.popular a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  color: var(--color-ink-2);
+  text-decoration-color: var(--color-rule-strong);
+}
+.popular a:hover {
+  color: var(--color-ink);
+  text-decoration-color: currentColor;
+}
+@media (max-width: 29.99rem) {
+  .form {
+    flex-direction: column;
+    padding: var(--space-1);
+  }
+  .icon {
+    top: calc(var(--space-1) + 1.625rem);
+  }
+  .lg .submit {
+    width: 100%;
+  }
+  .popular a {
+    min-height: var(--tap);
+  }
+}

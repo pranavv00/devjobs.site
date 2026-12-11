@@ -1,0 +1,108 @@
+.button {
+  --button-height: var(--tap);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--button-height);
+  padding: 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+.button:hover {
+  text-decoration: none;
+}
+.button svg {
+  flex: none;
+}
+
+.primary {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+.primary:hover {
+  background: color-mix(in oklab, var(--color-accent), var(--color-ink) 14%);
+}
+.primary:active {
+  background: color-mix(in oklab, var(--color-accent), var(--color-ink) 24%);
+}
+
+.secondary {
+  background: var(--color-surface);
+  border-color: var(--color-rule-strong);
+  color: var(--color-ink);
+}
+.secondary:hover {
+  border-color: var(--color-ink);
+}
+.secondary:active {
+  background: var(--color-sunken);
+}
+
+.ghost {
+  color: var(--color-ink);
+}
+.ghost:hover {
+  background: var(--color-sunken);
+}
+
+.ink {
+  background: var(--color-ink);
+  color: var(--color-bg);
+}
+.ink:hover {
+  background: color-mix(in oklab, var(--color-ink), var(--color-bg) 18%);
+}
+
+.sm {
+  --button-height: 2.25rem;
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+.lg {
+  --button-height: 3.25rem;
+  padding: 0 var(--space-6);
+  font-size: var(--text-md);
+}
+.block {
+  display: flex;
+  width: 100%;
+}
+.iconOnly {
+  width: var(--button-height);
+  padding: 0;
+}
+
+.button:disabled,
+.button[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.primary:disabled:hover {
+  background: var(--color-accent);
+}
+
+/* Small buttons still meet the 44px target on touch-sized screens. */
+@media (max-width: 47.99rem) {
+  .sm {
+    --button-height: var(--tap);
+  }
+}
+
+@media (forced-colors: active) {
+  .button {
+    border-color: ButtonText;
+  }
+}

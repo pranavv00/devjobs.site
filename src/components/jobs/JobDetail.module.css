@@ -1,0 +1,391 @@
+/*
+ * Job page. One column on small screens (head, eligibility, description, aside, then the sticky
+ * apply bar); from 64rem a reading column at the prose measure plus an aside that takes the rest,
+ * so there is no dead gutter between them at any width.
+ */
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'head'
+    'main'
+    'aside'
+    'apply';
+  padding-top: var(--space-6);
+}
+.head {
+  grid-area: head;
+  min-width: 0;
+}
+.main {
+  grid-area: main;
+  min-width: 0;
+}
+.notice {
+  margin-bottom: var(--space-6);
+}
+
+/* ---------------------------------------------------------------- Header */
+.header {
+  padding-bottom: var(--space-6);
+}
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  margin-bottom: var(--space-4);
+}
+.company {
+  min-width: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+.companyLink {
+  color: inherit;
+  text-decoration-color: var(--color-rule-strong);
+}
+.companyLink:hover {
+  text-decoration-color: currentColor;
+}
+.title {
+  max-width: 32ch;
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: 500;
+  font-optical-sizing: auto;
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-display);
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+[data-archived] .title {
+  color: var(--color-ink-2);
+}
+
+/* Facts strip: ruled tiles. The wrapper clips outer edges so hairlines only fall between tiles. */
+.factsWrap {
+  overflow: hidden;
+  margin-top: var(--space-6);
+  border-top: 1px solid var(--color-ink);
+  border-bottom: 1px solid var(--color-rule);
+}
+.facts {
+  /* Flex, not grid: tiles grow to fill each line, so a wide tile never strands one alone. */
+  display: flex;
+  flex-wrap: wrap;
+  margin: -1px 0 0 -1px;
+}
+.fact {
+  flex: 1 1 7rem;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-rule);
+  border-left: 1px solid var(--color-rule);
+}
+.factWide {
+  flex: 2 1 13rem;
+}
+/* A stated range is the longest value after the place. */
+.factSalary {
+  flex: 1.5 1 10.5rem;
+}
+.fact dt {
+  margin-bottom: 0.15rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-3);
+}
+.fact dd {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 29.99rem) {
+  /* Two tiles per row on phones; the place takes a row of its own. */
+  .fact {
+    flex-basis: 40%;
+    padding-inline: var(--space-3);
+  }
+  .factWide {
+    flex-basis: 100%;
+  }
+}
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.quiet {
+  color: var(--color-ink-3);
+  font-weight: 400;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+/* ----------------------------------------------------------------- Apply */
+.apply {
+  grid-area: apply;
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-sticky);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  margin-inline: calc(-1 * var(--gutter));
+  padding: var(--space-3) var(--gutter) calc(var(--space-3) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-rule);
+  background: var(--color-bg);
+}
+.applyButton {
+  min-width: 0;
+}
+.applyLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.applyNote {
+  display: none;
+}
+
+/* ------------------------------------------------- Blocks (eligibility, aside) */
+.block + .block {
+  margin-top: var(--space-8);
+}
+.blockTitle {
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-2);
+}
+.rows > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.1rem;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-rule);
+}
+.rows dt {
+  font-size: var(--text-xs);
+  color: var(--color-ink-3);
+}
+.rows dd {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.rows a {
+  color: var(--color-ink);
+}
+@media (min-width: 30rem) {
+  /* Label and value side by side once there is room: a scannable record. */
+  .rows > div {
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    gap: var(--space-4);
+    align-items: baseline;
+  }
+}
+.blockNote {
+  margin-top: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--color-ink-3);
+}
+.blockMore {
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.blockMore a {
+  text-decoration-color: var(--color-rule-strong);
+}
+.more summary {
+  cursor: pointer;
+  list-style: none;
+}
+.more summary::-webkit-details-marker {
+  display: none;
+}
+.moreAction {
+  display: inline-block;
+  margin-left: 0.5em;
+  font-weight: 600;
+  color: var(--color-accent-text);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+}
+.more summary:hover .moreAction {
+  text-decoration-color: currentColor;
+}
+.more[open] .moreAction {
+  display: none;
+}
+.more[open] summary {
+  display: none;
+}
+.fullList {
+  color: var(--color-ink);
+}
+.asWritten {
+  color: var(--color-ink-2);
+}
+
+/* ----------------------------------------------------------- Eligibility */
+.eligibility {
+  padding-top: var(--space-2);
+}
+
+/* ----------------------------------------------------------- Description */
+.description {
+  padding-top: var(--space-10);
+}
+.descriptionBody > * {
+  /* The column is already set to the measure. */
+  max-width: none;
+}
+.sectionTitle {
+  margin-bottom: var(--space-5);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.attribution {
+  margin-top: var(--space-8);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-rule);
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.attribution a {
+  color: var(--color-ink-2);
+}
+
+/* ----------------------------------------------------------------- Aside */
+.aside {
+  grid-area: aside;
+  min-width: 0;
+  margin-top: var(--space-12);
+  padding-bottom: var(--space-8);
+}
+.companyCard {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) 0 var(--space-3);
+}
+.companyText {
+  min-width: 0;
+}
+.companyName {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.companyMeta {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-ink-3);
+}
+.links {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+.links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2rem;
+  font-weight: 600;
+  text-decoration-color: var(--color-rule-strong);
+}
+.links a:hover {
+  text-decoration-color: currentColor;
+}
+.hubs {
+  border-top: 0;
+}
+.hub {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: var(--tap);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-rule);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+.hub:hover span:first-child {
+  text-decoration: underline;
+}
+.hubCount {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--color-ink-3);
+}
+
+/* ------------------------------------------------------- Wide: two columns */
+@media (min-width: 64rem) {
+  .detail {
+    /* Reading column at the measure; the aside takes everything else. */
+    grid-template-columns: minmax(0, 46rem) minmax(19rem, 1fr);
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      'head apply'
+      'main aside'
+      'main .';
+    column-gap: var(--space-12);
+    padding-top: var(--space-8);
+  }
+  .apply {
+    position: static;
+    align-self: start;
+    grid-template-columns: minmax(0, 1fr);
+    /* Lines the panel up with the company row, below the breadcrumbs. */
+    margin: 2.75rem 0 0;
+    padding: var(--space-5);
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+  .applyNote {
+    display: block;
+    font-size: var(--text-xs);
+    color: var(--color-ink-3);
+    text-align: center;
+  }
+  .aside {
+    align-self: start;
+    /* Starts level with the eligibility block in the reading column. */
+    margin-top: var(--space-2);
+  }
+}
+@media (min-width: 80rem) {
+  .detail {
+    column-gap: var(--space-16);
+  }
+}
+.rowNote {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-ink-3);
+}

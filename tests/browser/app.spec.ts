@@ -13,11 +13,11 @@ test('home has useful SSR content, metadata and no horizontal overflow', async (
   const response = await request.get('/');
   const html = await response.text();
   expect(html).toContain('application/ld+json');
-  expect(html).toContain('job-card');
+  expect(html).toContain('data-job-row');
   expect(html).toContain('rel="canonical"');
   await page.goto('/');
   await expect(page.locator('main h1')).toHaveCount(1);
-  await expect(page.locator('.job-card')).toHaveCount(12);
+  await expect(page.locator('[data-job-row]')).toHaveCount(12);
   for (const width of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -28,15 +28,14 @@ test('home has useful SSR content, metadata and no horizontal overflow', async (
 test('search, combined filters, reset and history work', async ({ page }) => {
   await page.goto('/jobs?q=React');
   await expect(page.locator('#job-search')).toHaveValue('React');
-  await page.locator('.filter-toggle').click();
-  await page.getByLabel('Salary listed').check();
+  await page.getByLabel(/^Salary listed/).check();
   await expect(page).toHaveURL(/salary=1/);
   await page.locator('#job-search').fill('this-job-does-not-exist-123456');
   await page.getByRole('button', { name: 'Search jobs' }).click();
-  await expect(page.getByText('No jobs match these filters.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No jobs match these filters' })).toBeVisible();
   await page.getByRole('link', { name: 'Reset all filters' }).click();
-  await expect(page.locator('.job-card')).toHaveCount(12);
-  await expect(page.getByLabel('Salary listed')).not.toBeChecked();
+  await expect(page.locator('[data-job-row]')).toHaveCount(20);
+  await expect(page.getByLabel(/^Salary listed/)).not.toBeChecked();
   await page.goBack();
   await expect(page.locator('#job-search')).toHaveValue('this-job-does-not-exist-123456');
 });
@@ -45,10 +44,12 @@ test('save, update status, export, remove and cross-tab synchronization work', a
   context,
 }) => {
   await page.goto('/jobs');
-  const card = page.locator('.job-card').first();
+  const card = page.locator('[data-job-row]').first();
   const title = await card.locator('h3').innerText();
-  await card.getByRole('button', { name: /^Save / }).click();
-  await expect(card.getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+  const toggle = card.locator('[data-save-toggle]');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-saved-link]')).toHaveAccessibleName('Saved jobs, 1');
   const second = await context.newPage();
   await second.goto('/saved');
   await expect(second.getByRole('heading', { name: title, exact: true })).toBeVisible();
@@ -62,8 +63,8 @@ test('save, update status, export, remove and cross-tab synchronization work', a
   await second.getByRole('button', { name: 'Export CSV' }).click();
   expect((await download).suggestedFilename()).toBe('devjobs-applications.csv');
   await second.getByRole('button', { name: `Unsave ${title}`, exact: true }).click();
-  await expect(second.getByText('A good opportunity is worth saving.')).toBeVisible();
-  await expect(card.getByRole('button')).toHaveAttribute('aria-pressed', 'false');
+  await expect(second.locator('[data-saved-empty]')).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 });
 test('corrupt storage and blocked writes do not crash the interface', async ({ page }) => {
   await page.addInitScript(() => {
@@ -72,58 +73,88 @@ test('corrupt storage and blocked writes do not crash the interface', async ({ p
     localStorage.setItem('jobStatuses', '[]');
   });
   await page.goto('/saved');
-  await expect(page.getByText('A good opportunity is worth saving.')).toBeVisible();
+  await expect(page.locator('[data-saved-empty]')).toBeVisible();
   await page.goto('/jobs');
   await page.evaluate(() => {
     Storage.prototype.setItem = () => {
       throw new DOMException('Quota exceeded');
     };
   });
-  await page.locator('.job-card').first().getByRole('button').click();
-  await expect(page.locator('.field-error[role="alert"]')).toContainText('Could not save');
+  await page.locator('[data-job-row] [data-save-toggle]').first().click();
+  await expect(page.locator('[data-field-error][role="alert"]')).toContainText('Could not save');
 });
 test('skills and detail pages work on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/matches');
   await page.getByLabel('Add a skill', { exact: true }).fill('React');
   await page.getByRole('button', { name: 'Add skill', exact: true }).click();
-  await expect(page.locator('.job-card').first()).toBeVisible();
-  await page.locator('.job-card h3 a').first().click();
+  await expect(page.locator('[data-job-row]').first()).toBeVisible();
+  await expect(page.locator('[data-match-score]').first()).toContainText('% match');
+  await page.locator('[data-job-row] h3 a').first().click();
   await expect(page.getByRole('heading', { name: 'About the role', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'View & apply', exact: true })).toHaveAttribute(
-    'rel',
-    'noopener noreferrer',
+  const panel = page.locator('[data-apply-panel]');
+  const apply = panel.locator('a[data-apply]');
+  await expect(apply).toBeInViewport();
+  await expect(apply).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(apply).toHaveAttribute('target', '_blank');
+  await panel.getByRole('button', { name: /^Save / }).click();
+  await expect(panel.getByRole('button', { name: /^Unsave / })).toHaveAttribute(
+    'aria-pressed',
+    'true',
   );
-  await page
-    .locator('.apply-panel')
-    .getByRole('button', { name: /^Save / })
-    .click();
-  await expect(
-    page.locator('.apply-panel').getByRole('button', { name: /^Unsave / }),
-  ).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
-test('public pages pass automated accessibility checks', async ({ page }) => {
-  for (const url of ['/', '/jobs', '/about', '/saved', '/matches']) {
-    await page.goto(url);
-    await page.addScriptTag({ content: AxeBuilder.source });
-    const results = await page.evaluate(async () =>
-      window.axe.run(document, {
-        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
-      }),
-    );
-    expect(
-      results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`),
-      url,
-    ).toEqual([]);
-  }
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`public pages pass automated accessibility checks (${colorScheme} theme)`, async ({
+    browser,
+  }) => {
+    // The system preference drives the default theme.
+    const context = await browser.newContext({ colorScheme });
+    const page = await context.newPage();
+    for (const url of ['/', '/jobs', '/jobs?salary=1', '/about', '/saved', '/matches']) {
+      await page.goto(url);
+      expect(
+        await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme),
+      ).toContain(colorScheme);
+      await page.addScriptTag({ content: AxeBuilder.source });
+      const results = await page.evaluate(async () =>
+        window.axe.run(document, {
+          runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
+        }),
+      );
+      expect(
+        results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`),
+        `${url} (${colorScheme})`,
+      ).toEqual([]);
+    }
+    await context.close();
+  });
+}
+
+test('theme toggle overrides the system preference and persists before paint', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ colorScheme: 'light' });
+  const page = await context.newPage();
+  await page.goto('/about');
+  const toggle = page.locator('[data-theme-toggle]');
+  await toggle.click(); // system -> light
+  await toggle.click(); // light -> dark
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  // With every bundle blocked, only the inline head script can apply the stored theme.
+  await page.route('**/_next/static/chunks/**', (route) => route.abort());
+  await page.goto('/jobs');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await context.close();
 });
 test('feeds, sitemap, noindex, missing routes and security headers are correct', async ({
   request,
 }) => {
   const response = await request.get('/');
   expect(response.headers()['x-content-type-options']).toBe('nosniff');
-  const sitemap = await (await request.get('/sitemap.xml')).text();
-  expect(sitemap).toContain('/jobs');
+  // /sitemap.xml is a sitemap index; static pages are in its first child.
+  const sitemap = await (await request.get('/sitemaps/pages.xml')).text();
+  expect(sitemap).toContain('/jobs</loc>');
   expect(sitemap).not.toContain('/saved');
   expect(sitemap).not.toContain('/matches');
   expect((await request.get('/jobs/this-job-does-not-exist')).status()).toBe(404);
@@ -153,14 +184,19 @@ test('homepage search is visible on mobile and navigates to matching results', a
 test('search and crawlable pagination work without JavaScript', async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
-  await page.goto('http://127.0.0.1:3000/jobs');
-  const first = await page.locator('.job-card h3 a').first().getAttribute('href');
-  await page.getByRole('link', { name: 'Next jobs' }).click();
+  await page.goto('/jobs');
+  const first = await page.locator('[data-job-row] h3 a').first().getAttribute('href');
+  await page.getByRole('link', { name: 'Next page' }).click();
   await expect(page).toHaveURL(/page=2/);
-  await expect(page.locator('.job-card h3 a').first()).not.toHaveAttribute('href', first!);
-  await page.locator('#job-location').fill('Canada');
+  await expect(page.locator('[data-job-row] h3 a').first()).not.toHaveAttribute('href', first!);
+  // Filters submit as a plain GET form too.
+  await page.getByLabel(/^Senior/).check();
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(page).toHaveURL(/experience=senior/);
+  await expect(page.locator('[data-active-filter]')).toHaveCount(1);
+  await page.locator('#job-country').selectOption('CA');
   await page.getByRole('button', { name: 'Search jobs' }).click();
-  await expect(page).toHaveURL(/location=Canada/);
+  await expect(page).toHaveURL(/country=CA/);
   await expect(page.locator('#results-heading')).toContainText('Canada');
   await context.close();
 });
@@ -174,7 +210,14 @@ test('discovery HTML stays bounded and legacy identifiers redirect', async ({ re
   for (const alias of [job.id, legacyJobSlug(job)]) {
     const response = await request.get(`/jobs/${alias}`, { maxRedirects: 0 });
     expect(response.status()).toBe(308);
-    expect(response.headers().location).toBe(`/jobs/${job.slug}`);
+    // Next 16.4 `next start` repeats the Location header on the first (uncached) request to an
+    // alias (reproduced on the pre-redesign commit too); every value must be the canonical URL.
+    const locations = response
+      .headersArray()
+      .filter((header) => header.name.toLowerCase() === 'location')
+      .flatMap((header) => header.value.split(', '));
+    expect(locations.length).toBeGreaterThan(0);
+    expect(new Set(locations)).toEqual(new Set([`/jobs/${job.slug}`]));
   }
 });
 
@@ -183,15 +226,31 @@ test('clearing filters discards unsubmitted drafts and filter updates preserve f
 }) => {
   await page.goto('/jobs?salary=1');
   await page.locator('#job-search').fill('unsubmitted search');
-  await page.locator('#job-location').fill('unsubmitted location');
   await page.getByRole('link', { name: 'Clear all filters' }).click();
   await expect(page).toHaveURL(/\/jobs$/);
   await expect(page.locator('#job-search')).toHaveValue('');
-  await expect(page.locator('#job-location')).toHaveValue('');
-  await page.locator('.search-filters summary').click();
-  const experience = page.getByLabel('Experience', { exact: true });
-  await experience.focus();
-  await experience.selectOption('senior');
+  const senior = page
+    .locator('[data-filter-group="experience"]')
+    .getByRole('radio', { name: /^Senior/ });
+  await senior.focus();
+  await page.keyboard.press('Space');
   await expect(page).toHaveURL(/experience=senior/);
-  await expect(experience).toBeFocused();
+  await expect(senior).toBeChecked();
+  await expect(senior).toBeFocused();
+});
+
+test('mobile filters open in a dismissible sheet and keep the GET contract', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/jobs');
+  const open = page.getByRole('button', { name: /^Filters/ });
+  await open.click();
+  const sheet = page.getByRole('dialog', { name: 'Filters' });
+  await expect(sheet).toBeVisible();
+  await sheet.getByLabel(/^Salary listed/).check();
+  await expect(page).toHaveURL(/salary=1/);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(open).toBeFocused();
+  await expect(page.locator('[data-active-filter]')).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
