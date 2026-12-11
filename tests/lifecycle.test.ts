@@ -124,11 +124,17 @@ test('a closed slug, its ID and a stale slug resolve to the tombstone until the 
   assert.deepEqual(closedIdCandidates(closed.slug), [closed.id, closed.slug]);
 });
 
-test('the catalog serves generated tombstones and never as open listings', async () => {
+test('the catalog serves generated tombstones and never as open listings', async (t) => {
+  // Tombstones depend on the snapshot and the clock: right after a scrape nothing may have aged
+  // out yet and the scraper may not have closed anything, so there is nothing to serve. The
+  // resolver itself is covered with a fixture above; this checks the catalog on real data when
+  // the snapshot has some.
   const all = [...shards().values()].flatMap((records) => Object.values(records));
-  assert.ok(all.length > 0, 'the build wrote closed-listing shards for this snapshot');
-  const job = all.find((item) => Date.parse(item.expiresAt) > Date.now())!;
-  assert.ok(job, 'at least one live tombstone');
+  const job = all.find((item) => Date.parse(item.expiresAt) > Date.now());
+  if (!job) {
+    t.skip('this snapshot has no live closed listings');
+    return;
+  }
   assert.equal(catalog.findJob(job.slug), undefined, 'a closed listing is not an open one');
   assert.equal((await catalog.findClosedJob(job.slug))?.slug, job.slug);
   assert.equal((await catalog.findClosedJob(`renamed-role-${job.id}`))?.slug, job.slug);
