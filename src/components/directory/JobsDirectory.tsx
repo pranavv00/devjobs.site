@@ -1,9 +1,23 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
-import { MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
-import { filtersFromParams, filtersToParams, type JobFilters } from '@/shared/jobs';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+  type ReactNode,
+} from 'react';
+import { Clock, MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
+import {
+  TIMEZONE_OFFSETS,
+  filtersFromParams,
+  filtersToParams,
+  type JobFilters,
+} from '@/shared/jobs';
+import { utcOffset } from '@/components/jobs/format';
 import { trackEvent } from '@/shared/analytics';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { FilterGroup, type FilterOption } from '@/components/ui/FilterGroup';
@@ -48,6 +62,23 @@ export interface PlaceSpec {
   worldwide: number;
 }
 
+/** Everything the "Your time zone" controls need; counts are worked out on the server. */
+export interface TimezoneSpec {
+  /** Every offset, value as in the URL (`5.5`), label `UTC+5:30`, count if it were chosen. */
+  options: PlaceOption[];
+  /** Results with `tz_only=1` for the selected offset; present when one is selected. */
+  statedOnly?: number;
+  /** Listings under the other filters that state no time zones. */
+  unstated: number;
+}
+
+/** The browser's current UTC offset when it is one the filter offers; read only on the client. */
+function browserOffset(): number | undefined {
+  const hours = -new Date().getTimezoneOffset() / 60;
+  return TIMEZONE_OFFSETS.includes(hours) ? hours : undefined;
+}
+const subscribeNever = () => () => {};
+
 function activeFilterCount(filters: JobFilters) {
   return [
     filters.experience,
@@ -59,13 +90,15 @@ function activeFilterCount(filters: JobFilters) {
     filters.role,
     filters.region,
     filters.strict,
+    filters.tz !== undefined,
+    filters.tzOnly,
   ].filter(Boolean).length;
 }
 
 /** `days=30` equals the whole index (listings leave after 30 days), so it selects "Any time". */
 function facetValue(facet: FacetSpec, fields: JobFilters): string {
   const raw = fields[facet.field];
-  const value = typeof raw === 'boolean' ? (raw ? '1' : '') : (raw ?? '');
+  const value = typeof raw === 'boolean' ? (raw ? '1' : '') : String(raw ?? '');
   return facet.field === 'days' && value === '30' ? '' : value;
 }
 
@@ -81,6 +114,7 @@ export function JobsDirectory({
   filters,
   facets,
   place,
+  timezone,
   total,
   heading,
   children,
@@ -88,6 +122,7 @@ export function JobsDirectory({
   filters: JobFilters;
   facets: FacetSpec[];
   place: PlaceSpec;
+  timezone: TimezoneSpec;
   total: number;
   heading: ReactNode;
   children: ReactNode;
@@ -106,15 +141,18 @@ export function JobsDirectory({
     setFields(filters);
   }
   const edit = (patch: Partial<JobFilters>) => setFields((current) => ({ ...current, ...patch }));
+  // Suggested, never applied: the server render has no offset, so the hint appears after hydration.
+  const suggestedOffset = useSyncExternalStore(subscribeNever, browserOffset, () => undefined);
 
-  function navigate(eventName: 'search_jobs' | 'filter_jobs') {
+  /** Navigate to the form's current values, with `patch` applied on top (for buttons). */
+  function navigate(eventName: 'search_jobs' | 'filter_jobs', patch: Partial<JobFilters> = {}) {
     const form = formRef.current;
     if (!form) return;
     const values = new URLSearchParams();
     new FormData(form).forEach((value, key) => {
       if (typeof value === 'string') values.set(key, value);
     });
-    const next = filtersFromParams(values);
+    const next = { ...filtersFromParams(values), ...patch };
     const params = filtersToParams(next).toString();
     trackEvent(eventName, {
       has_query: Boolean(next.query),
@@ -324,6 +362,73 @@ export function JobsDirectory({
                   ))}
                 </Select>
               </div>
+            </fieldset>
+            <fieldset className={styles.place} data-filter-group="timezone">
+              <legend className={styles.placeLegend}>Your time zone</legend>
+              <div className={styles.regionField}>
+                <label htmlFor="job-tz" className={styles.regionLabel}>
+                  UTC offset
+                </label>
+                <Select
+                  id="job-tz"
+                  name="tz"
+                  form={FORM_ID}
+                  value={fields.tz === undefined ? '' : String(fields.tz)}
+                  aria-describedby="tz-hint"
+                  onChange={(event) =>
+                    edit(
+                      event.target.value
+                        ? { tz: Number(event.target.value) }
+                        : { tz: undefined, tzOnly: undefined },
+                    )
+                  }
+                >
+                  <option value="">Any time zone</option>
+                  {timezone.options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label} ({count(option.count)})
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              {fields.tz === undefined && suggestedOffset !== undefined && (
+                <button
+                  type="button"
+                  className={buttonClass({ variant: 'ghost', size: 'sm' }, styles.useMine)}
+                  data-use-my-timezone=""
+                  onClick={() => {
+                    edit({ tz: suggestedOffset });
+                    navigate('filter_jobs', { tz: suggestedOffset });
+                  }}
+                >
+                  <Clock size={14} aria-hidden="true" />
+                  Use my time zone ({utcOffset(String(suggestedOffset))})
+                </button>
+              )}
+              {filters.tz !== undefined && timezone.statedOnly !== undefined && (
+                <FilterGroup
+                  legend="Listings without time zones"
+                  name="tz_only"
+                  type="checkbox"
+                  value={fields.tzOnly ? '1' : ''}
+                  form={FORM_ID}
+                  options={[
+                    {
+                      value: '1',
+                      label: 'Only listings that state time zones',
+                      count: timezone.statedOnly,
+                    },
+                  ]}
+                  onChange={(next) => edit({ tzOnly: next === '1' || undefined })}
+                />
+              )}
+              <p id="tz-hint" className={styles.placeNote}>
+                {filters.tz === undefined
+                  ? `Shows jobs that accept a time zone within an hour of yours. ${count(timezone.unstated)} listings don’t say which they accept; those stay in unless you hide them.`
+                  : filters.tzOnly
+                    ? `${count(timezone.unstated)} listings that don’t say which time zones they accept are hidden.`
+                    : `${count(timezone.unstated)} listings don’t say which time zones they accept; they’re still shown.`}
+              </p>
             </fieldset>
             {facets.map((facet) => (
               <FilterGroup

@@ -282,3 +282,61 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await context.close();
   });
 }
+
+/** The number in the results heading ("1,234 jobs …"). */
+async function resultCount(page: Page): Promise<number> {
+  return Number((await page.locator('#results-heading strong').innerText()).replace(/,/g, ''));
+}
+
+test('directory: time zone filter, without JavaScript', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto('/jobs');
+  const all = await resultCount(page);
+  const option = page.locator('#job-tz option[value="5.5"]');
+  await expect(option).toContainText('UTC+5:30');
+  const optionCount = Number(/\(([\d,]+)\)/.exec(await option.innerText())![1].replace(/,/g, ''));
+  await page.locator('#job-tz').selectOption('5.5');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(page).toHaveURL(/[?&]tz=5\.5/);
+  // The option promised this many results, and listings that state no zones are still in.
+  const withUnstated = await resultCount(page);
+  expect(withUnstated).toBe(optionCount);
+  expect(withUnstated).toBeLessThan(all);
+  await expect(page.locator('[data-active-filter]')).toContainText('UTC+5:30');
+  const html = await page.content();
+  expect(html).toMatch(/name="robots" content="noindex/);
+
+  const only = page
+    .locator('[data-filter-group="tz_only"]')
+    .getByRole('checkbox', { name: /^Only listings that state time zones/ });
+  const onlyCount = await countIn(only.locator('xpath=..'));
+  await only.check();
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(page).toHaveURL(/tz_only=1/);
+  expect(await resultCount(page)).toBe(onlyCount);
+  expect(onlyCount).toBeGreaterThan(0);
+  expect(onlyCount).toBeLessThan(withUnstated);
+  await expect(page.locator('[data-active-filter]')).toContainText('UTC+5:30, stated only');
+  await context.close();
+});
+
+test('directory: the browser time zone is suggested, applied only when picked', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ timezoneId: 'Asia/Kolkata' });
+  const page = await context.newPage();
+  await page.goto('/jobs');
+  const suggestion = page.getByRole('button', { name: 'Use my time zone (UTC+5:30)' });
+  await expect(suggestion).toBeVisible();
+  await expect(page).not.toHaveURL(/tz=/);
+  await expect(page.locator('#job-tz')).toHaveValue('');
+  await suggestion.click();
+  await expect(page).toHaveURL(/[?&]tz=5\.5/);
+  await expect(page.locator('#job-tz')).toHaveValue('5.5');
+  await expect(suggestion).toBeHidden();
+  // The chip removes the filter again.
+  await page.locator('[data-active-filter]').filter({ hasText: 'Time zone' }).click();
+  await expect(page).not.toHaveURL(/tz=/);
+  await context.close();
+});

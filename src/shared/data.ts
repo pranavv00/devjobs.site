@@ -2,7 +2,15 @@ import rawJobs from '../lib/jobs.json';
 import { canSyndicate } from './sources';
 import { assignDuplicateGroups, markDuplicates } from './duplicates';
 import { enrich, jobQuality } from './enrich';
-import { DAY, MAX_JOB_AGE_DAYS, generateJobSlug, legacyJobSlug, stableId, type Job } from './jobs';
+import {
+  DAY,
+  MAX_JOB_AGE_DAYS,
+  generateJobSlug,
+  legacyJobSlug,
+  parseOffsets,
+  stableId,
+  type Job,
+} from './jobs';
 import { closedFromListing, type ClosedJob, type ClosedReason } from './closed-jobs';
 
 export { toSummary } from './jobs';
@@ -12,6 +20,11 @@ const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
+/** Numeric UTC offsets for the time zone filter; omitted when the source states none. */
+function timezoneFacts(values: string[]): Pick<Job, 'timezones'> {
+  const timezones = parseOffsets(values);
+  return timezones.length ? { timezones } : {};
+}
 const stringList = (value: unknown): string[] => {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
@@ -187,6 +200,7 @@ export function normalizeJobs(input: unknown, now = Date.now()): Job[] {
           knownDate(raw.last_confirmed_open, now) ?? knownDate(raw.last_seen_at, now),
         firstSeenAt: knownDate(raw.first_seen_at, now),
         timezoneRestrictions: stringList(raw.timezone_restrictions),
+        ...timezoneFacts(stringList(raw.timezone_restrictions)),
         categories,
         allowSyndication: canSyndicate({
           source: string(raw.source),

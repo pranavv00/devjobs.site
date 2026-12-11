@@ -284,3 +284,12 @@
   min-height: 0;
   padding: 0;
 }
+
+/* "Your time zone": sits under the place group and reuses its look. */
+.place [data-filter-group='tz_only'] {
+  padding-top: var(--space-3);
+  border-top: 0;
+}
+.useMine {
+  margin-top: var(--space-2);
+}

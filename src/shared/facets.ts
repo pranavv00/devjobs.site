@@ -6,7 +6,14 @@
  * once, separately, never added to each country. Regions split into jobs that name the region,
  * jobs that only list countries inside it, and worldwide jobs.
  */
-import { compileFilters, type CatalogJob, type FilterDimension, type JobFilters } from './jobs';
+import {
+  TIMEZONE_OFFSETS,
+  compileFilters,
+  timezoneMatch,
+  type CatalogJob,
+  type FilterDimension,
+  type JobFilters,
+} from './jobs';
 import { REGIONS, regionsOfCountry, relatedRegions } from './regions';
 
 export interface RegionFacet {
@@ -34,6 +41,10 @@ export interface FacetCounts {
   salary: number;
   /** Posted within N days (1, 7, 30). */
   days: Record<string, number>;
+  /** Jobs whose stated time zones fit each offset in `TIMEZONE_OFFSETS`, keyed `String(offset)`. */
+  timezone: Record<string, number>;
+  /** Jobs that state no time zones (they pass the time zone filter unless `tz_only=1`). */
+  timezoneUnstated: number;
 }
 
 const DIMENSIONS: FilterDimension[] = [
@@ -48,6 +59,7 @@ const DIMENSIONS: FilterDimension[] = [
   'role',
   'country',
   'region',
+  'timezone',
 ];
 const bump = (record: Record<string, number>, key: string) => {
   record[key] = (record[key] ?? 0) + 1;
@@ -73,7 +85,11 @@ export function facetCounts(
     source: {},
     salary: 0,
     days: { '1': 0, '7': 0, '30': 0 },
+    timezone: {},
+    timezoneUnstated: 0,
   };
+  // Many listings repeat the same offset list, so which options it fits is worked out once.
+  const fits = new Map<string, string[]>();
   for (const job of jobs) {
     // Which active filters does this job fail? Two or more failures exclude it from every facet.
     let failed: FilterDimension | undefined;
@@ -112,6 +128,18 @@ export function facetCounts(
       if (age >= 0)
         for (const days of ['1', '7', '30'])
           if (age <= Number(days) * 86_400_000) result.days[days]++;
+    }
+    if (counts('timezone')) {
+      if (!job.timezones?.length) result.timezoneUnstated++;
+      else {
+        const key = job.timezones.join(',');
+        let options = fits.get(key);
+        if (!options) {
+          options = TIMEZONE_OFFSETS.filter((offset) => timezoneMatch(job, offset)).map(String);
+          fits.set(key, options);
+        }
+        for (const option of options) bump(result.timezone, option);
+      }
     }
   }
   return result;

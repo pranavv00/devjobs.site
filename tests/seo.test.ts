@@ -381,7 +381,9 @@ test('OpenAPI documents every parameter /api/jobs reads, with enums the parser a
   };
   try {
     const response = await jobsApi(
-      new Request('https://www.devjobs.site/api/jobs?country=US&region=europe&strict=1&limit=1'),
+      new Request(
+        'https://www.devjobs.site/api/jobs?country=US&region=europe&strict=1&tz=5.5&tz_only=1&limit=1',
+      ),
     );
     assert.equal(response.status, 200);
   } finally {
@@ -392,19 +394,22 @@ test('OpenAPI documents every parameter /api/jobs reads, with enums the parser a
   assert.deepEqual(undocumented, [], 'route reads parameters the OpenAPI document omits');
   const unused = [...documented].filter((name) => !read.has(name));
   assert.deepEqual(unused, [], 'OpenAPI documents parameters the route ignores');
-  for (const name of ['skill', 'role', 'country', 'region', 'strict', 'sort'])
+  for (const name of ['skill', 'role', 'country', 'region', 'strict', 'tz', 'tz_only', 'sort'])
     assert.ok(documented.has(name), name);
   // Every documented enum value is accepted by the parser; a bogus value is not.
-  const key: Record<string, string> = { type: 'employmentType' };
+  const key: Record<string, string> = { type: 'employmentType', tz_only: 'tzOnly' };
   for (const parameter of JOBS_API_PARAMETERS) {
     if (!parameter.schema.enum || ['page', 'limit'].includes(parameter.name)) continue;
     for (const value of parameter.schema.enum) {
       const params = new URLSearchParams({ [parameter.name]: value });
       if (parameter.name === 'strict') params.set('country', 'US');
+      if (parameter.name === 'tz_only') params.set('tz', '0');
       const filters = filtersFromParams(params) as unknown as Record<string, unknown>;
       const field =
         key[parameter.name] ?? (parameter.name === 'salary' ? 'salary' : parameter.name);
-      assert.ok(filters[field] === value || filters[field] === true, `${parameter.name}=${value}`);
+      // Numeric filters (tz) hold the parsed number.
+      const parsed = typeof filters[field] === 'number' ? String(filters[field]) : filters[field];
+      assert.ok(parsed === value || parsed === true, `${parameter.name}=${value}`);
     }
   }
   assert.match(doc.info.description, /Attribution/);

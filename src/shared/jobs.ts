@@ -63,6 +63,8 @@ export interface JobFacts {
   duplicateOf?: string;
   /** Runtime: other sources carrying this primary listing. */
   alsoListedOn?: string[];
+  /** UTC offsets in hours the employer accepts (from `timezoneRestrictions`), ascending. */
+  timezones?: number[];
 }
 export interface Job extends JobSummary, JobFacts {
   description: string;
@@ -241,6 +243,10 @@ export interface JobFilters {
   region?: string;
   /** `strict=1`: only jobs that explicitly list the country/region; excludes worldwide jobs. */
   strict?: boolean;
+  /** The visitor's UTC offset in hours (`tz=5.5`). See `timezoneMatch`. */
+  tz?: number;
+  /** `tz_only=1`: with `tz`, hide listings that state no time zones. */
+  tzOnly?: boolean;
 }
 export const DEFAULT_FILTERS: JobFilters = {
   query: '',
@@ -254,6 +260,46 @@ export const DEFAULT_FILTERS: JobFilters = {
 };
 export const SORTS = ['newest', 'company', 'salary'] as const;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/;
+/**
+ * A UTC offset in hours ("5.5", "-3.5", "+9", "5.75"), whole quarter hours between −12 and +14.
+ * Anything else (empty, out of range, "IST", "5:30") is undefined so the filter is ignored.
+ */
+export function parseOffset(raw: string | null | undefined): number | undefined {
+  const value = (raw ?? '').trim();
+  if (!/^[+-]?\d{1,2}(?:\.\d{1,2})?$/.test(value)) return undefined;
+  const hours = Number(value);
+  if (hours < -12 || hours > 14 || !Number.isInteger(hours * 4)) return undefined;
+  return hours === 0 ? 0 : hours; // never -0
+}
+/** Source offsets ("-5", "5.5", "14") as unique, sorted numbers; malformed values are dropped. */
+export function parseOffsets(values: readonly string[] | undefined): number[] {
+  const offsets = new Set<number>();
+  for (const value of values ?? []) {
+    const hours = parseOffset(value);
+    if (hours !== undefined) offsets.add(hours);
+  }
+  return [...offsets].sort((a, b) => a - b);
+}
+/** Offsets in use somewhere in the world, offered by the time zone filter (−12 to +14). */
+export const TIMEZONE_OFFSETS: readonly number[] = [
+  -12, -11, -10, -9.5, -9, -8, -7, -6, -5, -4, -3.5, -3, -2, -1, 0, 1, 2, 3, 3.5, 4, 4.5, 5, 5.5,
+  5.75, 6, 6.5, 7, 8, 8.75, 9, 9.5, 10, 10.5, 11, 12, 12.75, 13, 14,
+];
+/** A listing fits a visitor when one of its stated offsets is within this many hours of theirs. */
+export const TIMEZONE_TOLERANCE_HOURS = 1;
+/**
+ * Whether a listing accepts the visitor's offset: one of its stated offsets is within
+ * `TIMEZONE_TOLERANCE_HOURS` of it on the 24-hour clock (so UTC−10 and UTC+14, the same working
+ * hours a day apart, match). `undefined` when the listing states no time zones.
+ */
+export function timezoneMatch(job: CatalogJob, offset: number): boolean | undefined {
+  if (!job.timezones?.length) return undefined;
+  return job.timezones.some((stated) => {
+    const gap = Math.abs(stated - offset) % 24;
+    return Math.min(gap, 24 - gap) <= TIMEZONE_TOLERANCE_HOURS;
+  });
+}
+
 export function filtersFromParams(params: URLSearchParams): JobFilters {
   const slug = (key: string) => {
     const value = (params.get(key) || '').trim().toLowerCase();
@@ -291,6 +337,12 @@ export function filtersFromParams(params: URLSearchParams): JobFilters {
   if (/^[A-Z]{2}$/.test(country)) filters.country = country;
   if (slug('region')) filters.region = slug('region');
   if (params.get('strict') === '1' && (filters.country || filters.region)) filters.strict = true;
+  // Only real-world offsets, so the select always has the chosen value as an option.
+  const tz = parseOffset(params.get('tz'));
+  if (tz !== undefined && TIMEZONE_OFFSETS.includes(tz)) {
+    filters.tz = tz;
+    if (params.get('tz_only') === '1') filters.tzOnly = true;
+  }
   return filters;
 }
 export function filtersToParams(filters: JobFilters): URLSearchParams {
@@ -307,6 +359,10 @@ export function filtersToParams(filters: JobFilters): URLSearchParams {
   if (filters.country) params.set('country', filters.country);
   if (filters.region) params.set('region', filters.region);
   if (filters.strict && (filters.country || filters.region)) params.set('strict', '1');
+  if (filters.tz !== undefined) {
+    params.set('tz', String(filters.tz));
+    if (filters.tzOnly) params.set('tz_only', '1');
+  }
   if (filters.sort !== 'newest') params.set('sort', filters.sort);
   return params;
 }
@@ -402,7 +458,8 @@ export type FilterDimension =
   | 'skill'
   | 'role'
   | 'country'
-  | 'region';
+  | 'region'
+  | 'timezone';
 export type JobPredicate = (job: CatalogJob) => boolean;
 
 /** One predicate per active filter, with search terms and regexes compiled once. */
@@ -437,6 +494,11 @@ export function compileFilters(
       const match = regionMatch(job, filters.region!);
       return Boolean(match && (!strict || match !== 'worldwide'));
     };
+  if (filters.tz !== undefined) {
+    const offset = filters.tz;
+    const statedOnly = Boolean(filters.tzOnly);
+    result.timezone = (job) => timezoneMatch(job, offset) ?? !statedOnly;
+  }
   // Last: Object.values keeps insertion order, so cheap equality checks run first.
   if (terms.length)
     result.query = (job) => {
