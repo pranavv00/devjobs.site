@@ -1,0 +1,31 @@
+.heading {
+  font-size: var(--text-md);
+  font-weight: 500;
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.heading strong {
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  font-weight: 500;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.empty {
+  margin-top: var(--space-6);
+}
+.emptyAsideTitle {
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.headingWrap {
+  min-width: 0;
+  flex: 1 1 20rem;
+}
+.sortNote {
+  max-width: 34rem;
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-ink-3);
+}

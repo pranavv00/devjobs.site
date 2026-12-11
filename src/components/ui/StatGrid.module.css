@@ -1,0 +1,48 @@
+/* The wrapper clips the first column's left rule and the first row's top rule, so hairlines
+   only ever appear between tiles, however the grid wraps. */
+.wrap {
+  overflow: hidden;
+  border-top: 1px solid var(--color-rule);
+  border-bottom: 1px solid var(--color-rule);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  margin: -1px 0 0 -1px;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-4) var(--space-5);
+  border-left: 1px solid var(--color-rule);
+  border-top: 1px solid var(--color-rule);
+}
+.value {
+  order: -1;
+  font-family: var(--font-mono);
+  font-size: clamp(1.5rem, 1.25rem + 0.8vw, 1.875rem);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink);
+}
+.label {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  line-height: var(--leading-snug);
+}
+.note {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-ink-3);
+}
+.compact .stat {
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+.compact .value {
+  font-size: var(--text-xl);
+}

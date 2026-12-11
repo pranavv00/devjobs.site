@@ -1,0 +1,121 @@
+.header {
+  padding-top: var(--space-8);
+  padding-bottom: var(--space-8);
+}
+.header.ruled {
+  border-bottom: 1px solid var(--color-rule);
+  margin-bottom: var(--space-8);
+}
+
+/* Running head: a mono line naming where you are, like the header of a reference page. */
+.runningHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-6);
+  margin-bottom: var(--space-5);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-2);
+}
+.runningMeta {
+  color: var(--color-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.title {
+  max-width: 24ch;
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: 500;
+  font-optical-sizing: auto;
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-display);
+}
+.wide .title {
+  max-width: 36ch;
+}
+.lede {
+  max-width: 40rem;
+  margin-top: var(--space-4);
+  color: var(--color-ink-2);
+  font-size: var(--text-lg);
+  line-height: var(--leading-body);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-8);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.extra {
+  margin-top: var(--space-6);
+}
+
+/* Breadcrumbs */
+.crumbs {
+  margin-bottom: var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.crumbs li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.crumbs li + li::before {
+  content: '/';
+  color: var(--color-rule-strong);
+}
+.crumbs a {
+  color: var(--color-ink-2);
+  text-decoration: none;
+}
+.crumbs a:hover {
+  color: var(--color-ink);
+  text-decoration: underline;
+}
+.crumbs [aria-current] {
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-ink-3);
+}
+@media (max-width: 47.99rem) {
+  .header {
+    padding-top: var(--space-6);
+    padding-bottom: var(--space-6);
+  }
+  .crumbs a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+  }
+  .crumbs [aria-current] {
+    max-width: 22ch;
+  }
+}
+
+/* A header that ends in a stat strip or search already has a ruled edge; less padding under it. */
+.header:has(> .extra) {
+  padding-bottom: var(--space-4);
+}

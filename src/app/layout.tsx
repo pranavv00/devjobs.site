@@ -1,56 +1,66 @@
 import type { Metadata, Viewport } from 'next';
+import { IBM_Plex_Mono, Newsreader, Schibsted_Grotesk } from 'next/font/google';
 import './globals.css';
-import Navigation from '@/shared/Navigation';
-import SiteFooter from '@/shared/SiteFooter';
-import { SITE_URL, SITE_DESCRIPTION, absoluteUrl } from '@/shared/seo';
+import { SiteHeader } from '@/components/site/SiteHeader';
+import { SiteFooter } from '@/components/site/SiteFooter';
+import { THEME_SCRIPT } from '@/components/site/theme';
+import { organizationSchema, serializeJsonLd, siteSchema } from '@/shared/seo';
+import { siteMetadata } from '@/lib/metadata';
 import SiteAnalytics from './components/SiteAnalytics';
 import { analyticsProvider } from '@/shared/site-analytics';
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
-  title: {
-    default: 'DevJobs — Remote developer jobs & application tracker',
-    template: '%s | DevJobs',
-  },
-  description: SITE_DESCRIPTION,
-  alternates: { types: { 'application/rss+xml': '/feed.xml' } },
-  openGraph: {
-    type: 'website',
-    locale: 'en_US',
-    siteName: 'DevJobs',
-    title: 'DevJobs — Your next chapter starts here',
-    description: SITE_DESCRIPTION,
-    images: [
-      {
-        url: '/og-image.png',
-        width: 1200,
-        height: 630,
-        alt: 'DevJobs — Great work. From anywhere.',
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'DevJobs — Remote developer jobs',
-    description: SITE_DESCRIPTION,
-    images: [absoluteUrl('/og-image.png')],
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: { 'max-image-preview': 'large', 'max-snippet': -1 },
-  },
-  icons: { icon: '/favicon.svg' },
+
+// UI and body: a newspaper grotesk with sturdy figures.
+const sans = Schibsted_Grotesk({
+  subsets: ['latin', 'latin-ext'],
+  variable: '--font-sans-face',
+  display: 'swap',
+});
+// Headlines: an optical-size serif, used only for page and section titles.
+const display = Newsreader({
+  subsets: ['latin', 'latin-ext'],
+  axes: ['opsz'],
+  variable: '--font-display-face',
+  display: 'swap',
+});
+// Data: salaries, dates, counts, labels. Monospaced, so figures always align.
+const mono = IBM_Plex_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500'],
+  variable: '--font-mono-face',
+  display: 'swap',
+});
+
+export const metadata: Metadata = siteMetadata();
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f6f5f1' },
+    { media: '(prefers-color-scheme: dark)', color: '#121211' },
+  ],
+  width: 'device-width',
+  initialScale: 1,
 };
-export const viewport: Viewport = { themeColor: '#0b0f12', width: 'device-width', initialScale: 1 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html
+      lang="en"
+      className={`${sans.variable} ${display.variable} ${mono.variable}`}
+      suppressHydrationWarning
+    >
+      <head>
+        {/* Applies the saved theme before first paint (no flash of the wrong theme). */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        {/* Site-wide entities, once per page (src/shared/seo.ts). */}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd([organizationSchema, siteSchema]) }}
+        />
+      </head>
       <body>
         <a className="skip-link" href="#main-content">
           Skip to main content
         </a>
-        <Navigation />
-        <main id="main-content" className="shell main-content">
+        <SiteHeader />
+        <main id="main-content" tabIndex={-1}>
           {children}
         </main>
         <SiteFooter />

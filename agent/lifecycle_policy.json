@@ -1,0 +1,4 @@
+{
+  "max_job_age_days": 30,
+  "tombstone_grace_days": 30
+}

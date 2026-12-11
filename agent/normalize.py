@@ -15,12 +15,45 @@ def text(value):
     return BeautifulSoup(value, "html.parser").get_text(" ", strip=True) if isinstance(value, str) else ""
 
 
-def strings(value):
+TAG_LIMIT = 40
+
+
+def strings(value, limit=TAG_LIMIT):
+    """Unique plain-text entries (100 characters each), first `limit` kept.
+
+    Tag-like lists keep the default cap. Location and country lists pass `limit=None`: truncating
+    them would silently drop countries a job is open to.
+    """
     if isinstance(value, str):
         value = value.split(",")
     if not isinstance(value, list):
         return []
-    return list(dict.fromkeys(text(item)[:100] for item in value if text(item)))[:40]
+    items = list(dict.fromkeys(text(item)[:100] for item in value if text(item)))
+    return items if limit is None else items[:limit]
+
+
+# Lead bytes of UTF-8 sequences as they look after a wrong Latin-1/Windows-1252 decode.
+MOJIBAKE = re.compile("[\u00c2-\u00c5\u00e2][\u0080-\u00bf\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192"
+                      "\u02c6\u02dc\u2013\u2014\u2018-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122]")
+
+
+def repair_mojibake(value):
+    """Undo UTF-8 text a source decoded as Latin-1 or Windows-1252 ("â\x80\x93" → "–").
+
+    Conservative: the whole string must re-encode in that charset, decode as strict UTF-8, encode
+    back to exactly the original, and leave no mojibake behind. Anything else, including strings
+    that mix repaired and genuine characters, is returned unchanged.
+    """
+    if not isinstance(value, str) or not MOJIBAKE.search(value):
+        return value
+    for charset in ("latin-1", "cp1252"):
+        try:
+            repaired = value.encode(charset).decode("utf-8")
+            if repaired != value and repaired.encode("utf-8").decode(charset) == value and not MOJIBAKE.search(repaired):
+                return repaired
+        except UnicodeError:
+            continue
+    return value
 
 
 def source_identifier(value):
@@ -127,7 +160,7 @@ ISO_COUNTRIES = set("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE
 
 
 def applicant_countries(location):
-    parts = strings(location.replace(";", ",") if isinstance(location, str) else location)
+    parts = strings(location.replace(";", ",") if isinstance(location, str) else location, limit=None)
     countries = [COUNTRIES.get(part.lower()) or (part.upper() if part.upper() in ISO_COUNTRIES else "") for part in parts]
     return list(dict.fromkeys(countries)) if countries and all(countries) else []
 
@@ -211,6 +244,8 @@ def normalize_job(source, *, title, company, url, description="", posted_at="", 
         "description": description, "posted_at": parse_relative_date(posted_at, now=now),
         "salary": "", "location": location, "applicant_countries": applicant_countries(location),
         "remote": True, "last_seen_at": now.isoformat(),
+        # Location lists are no longer truncated at 40 entries; older records may be (see enrich.ts).
+        "location_complete": True,
         **fields,
     }
     for key in ("apply_url", "company_logo", "company_url"):

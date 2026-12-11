@@ -44,6 +44,38 @@ export function writeStorage(key: StorageKey, value: unknown): boolean {
     return false;
   }
 }
+const SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const strings = (value: unknown, test: RegExp, max: number): string[] =>
+  Array.isArray(value)
+    ? [...new Set(value.filter((v): v is string => typeof v === 'string' && test.test(v)))].slice(
+        0,
+        max,
+      )
+    : [];
+/**
+ * Newer summary fields, kept only when well-formed. Records saved before these fields existed
+ * simply lack them; anything malformed is dropped rather than trusted.
+ */
+function optionalFields(raw: Record<string, unknown>): Partial<JobSummary> {
+  const result: Partial<JobSummary> = {};
+  if (typeof raw.companyLogo === 'string' && raw.companyLogo.length <= 2048) {
+    try {
+      if (new URL(raw.companyLogo).protocol === 'https:') result.companyLogo = raw.companyLogo;
+    } catch {
+      // Not a URL: no logo; the monogram stands in.
+    }
+  }
+  const skills = strings(raw.skills, SLUG, 25);
+  if (skills.length) result.skills = skills;
+  if (typeof raw.role === 'string' && SLUG.test(raw.role)) result.role = raw.role;
+  const countries = strings(raw.countries, /^[A-Z]{2}$/, 250);
+  if (countries.length) result.countries = countries;
+  if (raw.worldwide === true) result.worldwide = true;
+  if (typeof raw.lang === 'string' && /^[a-z]{2}$/.test(raw.lang)) result.lang = raw.lang;
+  if (typeof raw.locationLabel === 'string' && raw.locationLabel.trim())
+    result.locationLabel = raw.locationLabel.slice(0, 80);
+  return result;
+}
 export function validateSavedJobs(value: unknown): JobSummary[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
@@ -86,6 +118,7 @@ export function validateSavedJobs(value: unknown): JobSummary[] {
       experience: typeof raw.experience === 'string' ? raw.experience : '',
       employmentType: typeof raw.employmentType === 'string' ? raw.employmentType : '',
       archived: raw.archived === true,
+      ...optionalFields(raw),
     };
     return [job];
   });

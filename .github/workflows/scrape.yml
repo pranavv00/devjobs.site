@@ -11,7 +11,9 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Beyond the scrape itself: link checks (up to 3 minutes), the SEO gate's build and audit
+    # (about 3 minutes) and the archive push.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -30,15 +32,95 @@ jobs:
           path: scrape-report.json
           if-no-files-found: ignore
           retention-days: 14
+
+      # SEO gate (docs/SEO-AUTOPILOT.md): build the site from the new snapshot and audit it before
+      # anything is committed. An error fails this job, so the snapshot is not pushed and the live
+      # site keeps the previous data. Warnings are reported but never block a refresh.
+      - name: 'SEO gate: set up Node'
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - name: 'SEO gate: install'
+        run: npm ci
+      - name: 'SEO gate: build the new snapshot'
+        run: npm run build
+        env:
+          DEVJOBS_TARGET: next
+      - name: 'SEO gate: audit'
+        run: npm run seo:audit -- --report seo-audit.json
+      - name: 'SEO gate: keep the audit report'
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seo-audit-report
+          path: seo-audit.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # --- Listing archive (agent/archive.py, docs/SCRAPER.md "Archive") ---------------------
+      # Closed listings wait in agent/state/archive-outbox.jsonl.gz until they are pushed to the
+      # orphan branch job-archive. These steps never fail the refresh: on any failure the outbox
+      # is committed with the snapshot and retried next run.
+      - name: 'Archive: check out job-archive branch'
+        id: archive_checkout
+        continue-on-error: true
+        env:
+          ARCHIVE_DIR: ${{ runner.temp }}/job-archive
+        run: |
+          if [ ! -f agent/state/archive-outbox.jsonl.gz ]; then
+            echo 'Nothing to archive'
+            echo "pending=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "pending=true" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --heads origin job-archive >/dev/null; then
+            git fetch --depth=1 origin job-archive
+            git worktree add --detach "$ARCHIVE_DIR" FETCH_HEAD
+          else
+            git worktree add --detach "$ARCHIVE_DIR" HEAD
+            git -C "$ARCHIVE_DIR" checkout --orphan job-archive-new
+            git -C "$ARCHIVE_DIR" rm -rfq .
+          fi
+      - name: 'Archive: write and push closed listings'
+        id: archive_push
+        if: steps.archive_checkout.outcome == 'success' && steps.archive_checkout.outputs.pending == 'true'
+        continue-on-error: true
+        env:
+          ARCHIVE_DIR: ${{ runner.temp }}/job-archive
+        run: |
+          python -m agent.archive publish --archive-dir "$ARCHIVE_DIR"
+          cd "$ARCHIVE_DIR"
+          git add -A archive README.md
+          if git diff --cached --quiet; then
+            echo 'Archive already holds every outbox record'
+            exit 0
+          fi
+          git -c user.name='DevJobs Bot' -c user.email='actions@users.noreply.github.com' \
+            commit -q -m "archive: closed listings $(date -u +%Y-%m-%dT%H)"
+          git push origin HEAD:refs/heads/job-archive || {
+            git pull --rebase origin job-archive && git push origin HEAD:refs/heads/job-archive
+          }
+      - name: 'Archive: settle outbox'
+        if: steps.archive_push.outcome == 'success'
+        env:
+          ARCHIVE_DIR: ${{ runner.temp }}/job-archive
+        run: python -m agent.archive settle --archive-dir "$ARCHIVE_DIR"
+      - name: 'Archive: warn when records are carried to the next run'
+        if: steps.archive_checkout.outcome == 'failure' || steps.archive_push.outcome == 'failure'
+        run: echo '::warning title=Job archive::Archive push failed; closed listings stay in agent/state/archive-outbox.jsonl.gz and are retried next run.'
+      # ------------------------------------------------------------------------------------------
       - name: Commit a successful snapshot
         run: |
-          if git diff --quiet -- src/lib/jobs.json; then
+          # Lifecycle files: tombstones, link-check/back-off state and the archive outbox.
+          LIFECYCLE='src/lib/closed-jobs.json agent/state'
+          if git diff --quiet -- src/lib/jobs.json $LIFECYCLE && [ -z "$(git ls-files --others --exclude-standard -- $LIFECYCLE)" ]; then
             echo 'No listing changes'
             exit 0
           fi
           git config user.name 'DevJobs Bot'
           git config user.email 'actions@users.noreply.github.com'
-          git add src/lib/jobs.json
+          git add -A src/lib/jobs.json $LIFECYCLE
           git commit -m 'chore: refresh job listings'
           git pull --rebase origin main
           git push origin HEAD:main

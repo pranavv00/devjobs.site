@@ -10,28 +10,92 @@ const securityHeaders = [
   },
 ];
 
+/**
+ * Next.js streams `generateMetadata` output into <body> for clients it does not recognise as
+ * "HTML-limited" bots. Crawlers that do not run JavaScript should get metadata in <head>, so the
+ * option lists them. Setting `htmlLimitedBots` replaces Next's default list, so the default is
+ * repeated verbatim (node_modules/next/dist/shared/lib/router/utils/html-bots.js, Next 16.4) and
+ * the AI crawlers and fetchers are added. tests/seo.test.ts fails if Next's default changes and
+ * this copy no longer contains it, and if a crawler welcomed in robots.txt (AI_AGENTS in
+ * src/shared/seo.ts) is missing here.
+ */
+export const NEXT_DEFAULT_HTML_LIMITED_BOTS =
+  '[\\w-]+-Google|Google-[\\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight';
+export const AI_HTML_LIMITED_BOTS = [
+  'OAI-SearchBot',
+  'ChatGPT-User',
+  'GPTBot',
+  'Claude-SearchBot',
+  'Claude-User',
+  'ClaudeBot',
+  'PerplexityBot',
+  'Perplexity-User',
+  'Amazonbot',
+  'DuckAssistBot',
+  'MistralAI-User',
+  'meta-externalagent',
+  'meta-externalfetcher',
+  'CCBot',
+];
+export const htmlLimitedBots = new RegExp(
+  `${NEXT_DEFAULT_HTML_LIMITED_BOTS}|${AI_HTML_LIMITED_BOTS.join('|')}`,
+  'i',
+);
+
+/**
+ * Bare domain → www redirect. OFF unless CANONICAL_HOST_REDIRECT=1 is set when the site is built.
+ *
+ * Why off: the canonical origin is https://www.devjobs.site, but the `www` DNS record does not
+ * exist yet. With the redirect on in that state, every request to devjobs.site would be sent to a
+ * host that does not resolve, taking the whole site down. Turn it on only after www resolves and
+ * serves this Worker (docs/SEO-AUTOPILOT.md, "Cloudflare settings").
+ *
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function canonicalHostRedirects(env = process.env) {
+  if (env.CANONICAL_HOST_REDIRECT !== '1') return [];
+  return [
+    {
+      source: '/:path*',
+      has: [{ type: 'host', value: 'devjobs.site' }],
+      destination: 'https://www.devjobs.site/:path*',
+      permanent: true,
+    },
+  ];
+}
+
 const config = {
   poweredByHeader: false,
+  htmlLimitedBots,
   // Job detail chunks are read from disk at runtime on Node hosts (Vercel, Railway, `next start`).
   // On Cloudflare they are served from Worker-only static assets instead (see src/shared/catalog.ts).
   outputFileTracingIncludes: {
-    '/jobs/[slug]': ['./src/generated/job-details/**'],
+    // Closed-listing shards keep an old job URL resolving to its "role has closed" page.
+    '/jobs/[slug]': ['./src/generated/job-details/**', './src/generated/closed-jobs/**'],
     '/feed.xml': ['./src/generated/job-details/**'],
+    '/feeds/[...path]': ['./src/generated/job-details/**'],
+    '/api/jobs': ['./src/generated/job-details/**'],
   },
   reactStrictMode: true,
   async redirects() {
-    // Preserve shared searches created by the former homepage explorer.
-    return ['q', 'location', 'experience', 'type', 'days', 'salary', 'source', 'sort'].map(
-      (key) => ({
+    return [
+      ...canonicalHostRedirects(),
+      // Preserve shared searches created by the former homepage explorer.
+      ...['q', 'location', 'experience', 'type', 'days', 'salary', 'source', 'sort'].map((key) => ({
         source: '/',
         has: [{ type: 'query', key }],
         destination: '/jobs',
         permanent: true,
-      }),
-    );
+      })),
+    ];
   },
   async headers() {
-    return [{ source: '/(.*)', headers: securityHeaders }];
+    return [
+      { source: '/(.*)', headers: securityHeaders },
+      // Machine-readable JSON is for programs, never search results.
+      { source: '/api/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] },
+      { source: '/matches/jobs.json', headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] },
+    ];
   },
 };
 

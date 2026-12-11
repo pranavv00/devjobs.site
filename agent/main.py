@@ -8,7 +8,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from agent.normalize import canonical_key, clean_html, parse_relative_date, source_identifier, text, valid_job
 from agent.scraper import SOURCES, scrape_all_jobs
-from agent.config import DEFAULT_MAX_PAGES
+from agent.config import DEFAULT_MAX_PAGES, LINK_CHECK_BUDGET, LINK_CHECK_TIME_LIMIT_SECONDS, MAX_JOB_AGE_DAYS, SOURCE_LIFECYCLE
+from agent import lifecycle
+from agent.linkcheck import LinkChecker
 
 logger = logging.getLogger(__name__)
 JOBS_FILE = Path(__file__).resolve().parents[1] / "src/lib/jobs.json"
@@ -43,7 +45,7 @@ def save_jobs(jobs):
     logger.info("Saved %s jobs to %s", len(jobs), JOBS_FILE)
 
 
-def is_recent(date_str, max_days=30, now=None):
+def is_recent(date_str, max_days=MAX_JOB_AGE_DAYS, now=None):
     now = now or datetime.now(timezone.utc)
     parsed = parse_relative_date(date_str, now=now)
     if not parsed:
@@ -92,35 +94,98 @@ def merge_jobs(existing, incoming, now=None):
     return sorted(jobs.values(), key=lambda job: job.get("posted_at") or job.get("updated_at", ""), reverse=True)
 
 
-def process_all_jobs(test_mode=False, sources=None, max_pages=DEFAULT_MAX_PAGES, report_path=None):
+def _report(report, report_path):
+    if not report_path:
+        return
+    path = Path(report_path)
+    if path.resolve() == JOBS_FILE.resolve():
+        raise ValueError("The report must not overwrite the job snapshot")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+
+def _step_summary(lines):
+    """Echo the lifecycle summary into the GitHub Actions run summary when available."""
+    target = os.environ.get("GITHUB_STEP_SUMMARY")
+    if target and lines:
+        with open(target, "a", encoding="utf-8") as file:
+            file.write("### Listing lifecycle\n\n```\n" + "\n".join(lines) + "\n```\n")
+
+
+def process_all_jobs(test_mode=False, sources=None, max_pages=DEFAULT_MAX_PAGES, report_path=None, *,
+                     link_checks=None, link_check_budget=LINK_CHECK_BUDGET,
+                     link_check_seconds=LINK_CHECK_TIME_LIMIT_SECONDS, disabled_checks=(), offline=False,
+                     now=None, closed_file=None, state_dir=None, transport=None):
+    """One refresh: scrape, merge, apply the listing lifecycle, then write atomically.
+
+    ``link_checks`` defaults to on for real runs and off for ``test_mode``. ``offline`` skips the
+    feeds and link checks and applies only age, expiry and tombstone pruning (used for dry runs
+    with a moved clock). Paths default to the repository's files.
+    """
+    now = now or datetime.now(timezone.utc)
+    closed_file = Path(closed_file) if closed_file else lifecycle.CLOSED_FILE
+    state_dir = Path(state_dir) if state_dir else lifecycle.STATE_DIR
     existing = load_existing_jobs()
     source_report = {}
-    incoming = scrape_all_jobs(sources=sources, max_pages=max_pages, report=source_report)
-    merged = merge_jobs(existing, incoming)
-    recent_incoming = merge_jobs([], incoming)
+    incoming = [] if offline else scrape_all_jobs(sources=sources, max_pages=max_pages, report=source_report, now=now)
+    merged = merge_jobs(existing, incoming, now=now)
+    recent_incoming = merge_jobs([], incoming, now=now)
     report = {
-        "finished_at": datetime.now(timezone.utc).isoformat(), "dry_run": test_mode,
+        "finished_at": datetime.now(timezone.utc).isoformat(), "dry_run": test_mode, "offline": offline,
+        "clock": now.isoformat(),
         "sources": source_report, "incoming": len(incoming), "recent_incoming": len(recent_incoming),
         "snapshot_jobs": len(merged),
         "coverage": {field: sum(bool(job.get(field)) for job in recent_incoming) for field in (
             "description", "location", "applicant_countries", "salary", "salary_currency", "salary_period",
             "employment_type", "tags", "company_logo", "valid_through", "sections",
         )},
+        "lifecycle": None,
     }
-    if report_path:
-        path = Path(report_path)
-        if path.resolve() == JOBS_FILE.resolve():
-            raise ValueError("The report must not overwrite the job snapshot")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    if not incoming:
-        raise RuntimeError("No source returned jobs; preserving the existing snapshot")
-    if not merged or not recent_incoming:
-        raise RuntimeError("No valid recent jobs were produced; preserving the existing snapshot")
-    logger.info("Prepared %s recent jobs (%s incoming records)", len(merged), len(incoming))
+    if not offline:
+        failure = None
+        if not incoming:
+            failure = "No source returned jobs; preserving the existing snapshot"
+        elif not merged or not recent_incoming:
+            failure = "No valid recent jobs were produced; preserving the existing snapshot"
+        if failure:
+            _report(report, report_path)
+            raise RuntimeError(failure)
+    if link_checks is None:
+        link_checks = not test_mode and not offline
+    state = lifecycle.load_state(state_dir)
+    checker = None
+    if link_checks and not offline:
+        checker = LinkChecker(now=now, hosts_state=state["hosts"], transport=transport,
+                              budget=link_check_budget, time_limit=link_check_seconds)
+    # Sources missing from this run (--source) are neither healthy nor checked.
+    selected = set(source_report) if not offline else set()
+    settings = lifecycle.Settings(disabled_sources=tuple(disabled_checks) + tuple(
+        name for name in SOURCE_LIFECYCLE if sources is not None and name not in selected))
+    result = lifecycle.run_lifecycle(existing, merged, incoming, source_report, now, checker=checker,
+                                     tombstones=lifecycle.load_closed(closed_file), settings=settings)
+    outbox = lifecycle.read_outbox(state_dir)
+    known = {record["archive_id"] for record in outbox}
+    outbox += [record for record in result["archive"] if record["archive_id"] not in known]
+    result["report"]["archive"]["outbox"] = len(outbox)
+    report["lifecycle"] = result["report"]
+    report["snapshot_jobs"] = len(result["jobs"])
+    _report(report, report_path)
+    lines = lifecycle.summary_lines(report)
+    for line in lines:
+        logger.info("lifecycle: %s", line)
+    jobs = sorted(result["jobs"], key=lambda job: job.get("posted_at") or job.get("updated_at", ""), reverse=True)
+    if offline and not jobs and existing:
+        raise RuntimeError("Every listing would close; refusing to write an empty snapshot")
+    logger.info("Prepared %s recent jobs (%s incoming records)", len(jobs), len(incoming))
     if not test_mode:
-        save_jobs(merged)
-    return merged
+        _step_summary(lines)
+        # Order matters: the archive outbox first (never lose a closed record), the snapshot last.
+        lifecycle.write_outbox(outbox, state_dir)
+        lifecycle.save_closed(result["tombstones"], now, closed_file)
+        state["last_run_at"] = now.isoformat()
+        lifecycle.save_state(state, state_dir)
+        save_jobs(jobs)
+    return jobs
 
 
 if __name__ == "__main__":
@@ -131,8 +196,37 @@ if __name__ == "__main__":
     parser.add_argument("--max-pages", type=int, choices=range(1, 51), default=DEFAULT_MAX_PAGES, metavar="1-50", help="Page budget per paginated source (default: 10)")
     parser.add_argument("--report", type=Path, help="Write a JSON source-health and data-coverage report")
     parser.add_argument("--list-sources", action="store_true", help="Print configured sources and exit")
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument("--link-checks", dest="link_checks", action="store_true", default=None,
+                        help="Verify listing pages at the source (default: on, off with --test)")
+    checks.add_argument("--no-link-checks", dest="link_checks", action="store_false",
+                        help="Skip link checks (also: DEVJOBS_LINK_CHECKS=off)")
+    parser.add_argument("--link-check-budget", type=int, default=LINK_CHECK_BUDGET, metavar="N",
+                        help=f"Maximum link-check requests per run (default: {LINK_CHECK_BUDGET})")
+    parser.add_argument("--link-check-seconds", type=int, default=LINK_CHECK_TIME_LIMIT_SECONDS, metavar="S",
+                        help=f"Link-check time cap per run (default: {LINK_CHECK_TIME_LIMIT_SECONDS})")
+    parser.add_argument("--no-link-check-source", action="append", default=[], choices=list(SOURCES), metavar="SOURCE",
+                        help="Disable link checks for one source; repeat to combine")
+    parser.add_argument("--offline", action="store_true",
+                        help="No network: apply only age/expiry closures and tombstone pruning")
+    parser.add_argument("--now", help="Clock override (ISO 8601) for --offline dry runs")
+    parser.add_argument("--jobs-file", type=Path, help="Snapshot path (default: src/lib/jobs.json)")
+    parser.add_argument("--closed-file", type=Path, help="Tombstone path (default: src/lib/closed-jobs.json)")
+    parser.add_argument("--state-dir", type=Path, help="Lifecycle state directory (default: agent/state)")
     args = parser.parse_args()
     if args.list_sources:
         print("\n".join(SOURCES))
     else:
-        process_all_jobs(test_mode=args.test, sources=args.source, max_pages=args.max_pages, report_path=args.report)
+        if args.now and not args.offline:
+            parser.error("--now is only allowed with --offline")
+        if os.environ.get("DEVJOBS_LINK_CHECKS", "").lower() in {"0", "off", "false", "no"}:
+            args.link_checks = False
+        if args.jobs_file:
+            JOBS_FILE = args.jobs_file.resolve()
+        clock = datetime.fromisoformat(args.now.replace("Z", "+00:00")) if args.now else None
+        if clock and clock.tzinfo is None:
+            parser.error("--now needs a time zone, e.g. 2026-12-20T00:00:00Z")
+        process_all_jobs(test_mode=args.test, sources=args.source, max_pages=args.max_pages, report_path=args.report,
+                         link_checks=args.link_checks, link_check_budget=args.link_check_budget,
+                         link_check_seconds=args.link_check_seconds, disabled_checks=args.no_link_check_source,
+                         offline=args.offline, now=clock, closed_file=args.closed_file, state_dir=args.state_dir)

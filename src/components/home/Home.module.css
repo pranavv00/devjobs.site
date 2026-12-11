@@ -1,0 +1,179 @@
+/* ------------------------------------------------------------------ Hero */
+.hero {
+  padding-top: var(--space-8);
+}
+.heroGrid {
+  display: grid;
+  gap: var(--space-6);
+}
+.title {
+  max-width: 18ch;
+  font-family: var(--font-display);
+  font-size: var(--text-4xl);
+  font-weight: 500;
+  font-optical-sizing: auto;
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+}
+.titleQuiet {
+  display: block;
+  color: var(--color-ink-3);
+}
+.lede {
+  max-width: 38rem;
+  margin-bottom: var(--space-6);
+  color: var(--color-ink-2);
+  font-size: var(--text-lg);
+}
+.lede strong {
+  color: var(--color-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 64rem) {
+  .hero {
+    padding-top: var(--space-12);
+  }
+  .heroGrid {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    align-items: end;
+    gap: var(--space-12);
+  }
+  .lede {
+    font-size: var(--text-md);
+  }
+}
+
+/* ---------------------------------------------------------------- Browse */
+.browse {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-10) var(--space-8);
+}
+.browseColumn {
+  min-width: 0;
+}
+.browseMore {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule-strong);
+  text-underline-offset: 0.25em;
+}
+.browseMore:hover {
+  text-decoration-color: currentColor;
+}
+
+/* --------------------------------------------------------------- Market */
+.method {
+  max-width: var(--prose-max);
+  margin-top: var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+
+/* ------------------------------------------------------------ How it works */
+.steps {
+  display: grid;
+  gap: var(--space-6);
+  counter-reset: step;
+}
+.step {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-rule);
+}
+.stepNumber {
+  display: block;
+  margin-bottom: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-accent-text);
+}
+.stepTitle {
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+.stepText {
+  margin-top: var(--space-2);
+  color: var(--color-ink-2);
+}
+@media (min-width: 48rem) {
+  .steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-8);
+  }
+}
+
+.listFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+.listFooterNote {
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+/* What honest means: label/value rules in two columns on wide screens. */
+.how {
+  display: grid;
+  gap: var(--space-10);
+}
+.how > .subhead {
+  margin-bottom: calc(-1 * var(--space-6));
+}
+.rules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  column-gap: var(--space-8);
+  border-top: 1px solid var(--color-rule);
+}
+.rule {
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--color-rule);
+}
+.rule dt {
+  font-weight: 650;
+}
+.rule dd {
+  margin-top: var(--space-1);
+  color: var(--color-ink-2);
+}
+.subhead {
+  margin-bottom: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-3);
+}
+.sourceLink {
+  text-decoration-color: var(--color-rule-strong);
+}
+.sourceLink:hover {
+  text-decoration-color: currentColor;
+}
+
+/* The selected jobs follow the hero closely so they start on the first screen. */
+.hero + :global(section) {
+  margin-top: var(--space-12);
+}
+@media (max-width: 47.99rem) {
+  .hero {
+    padding-top: var(--space-6);
+  }
+  .lede {
+    font-size: var(--text-md);
+    margin-bottom: var(--space-4);
+  }
+  .hero + :global(section) {
+    margin-top: var(--space-10);
+  }
+}

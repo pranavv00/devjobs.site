@@ -176,19 +176,19 @@ test('pagination is bounded, stable, and handles invalid or out-of-range pages',
 });
 
 test('API validates pagination and returns summaries without source descriptions', async () => {
-  const response = getJobsApi(new Request('https://www.devjobs.site/api/jobs?limit=2'));
+  const response = await getJobsApi(new Request('https://www.devjobs.site/api/jobs?limit=2'));
   const body = await response.json();
   assert.equal(body.jobs.length, 2);
   assert.equal(body.limit, 2);
   assert.ok(!('description' in body.jobs[0]));
   assert.equal(response.headers.get('X-Robots-Tag'), 'noindex');
-  const capped = await getJobsApi(
-    new Request('https://www.devjobs.site/api/jobs?limit=100000&page=0'),
+  const capped = await (
+    await getJobsApi(new Request('https://www.devjobs.site/api/jobs?limit=100000&page=0'))
   ).json();
   assert.equal(capped.limit, 100);
   assert.equal(capped.page, 1);
-  const invalid = await getJobsApi(
-    new Request('https://www.devjobs.site/api/jobs?limit=nope&page=-2'),
+  const invalid = await (
+    await getJobsApi(new Request('https://www.devjobs.site/api/jobs?limit=nope&page=-2'))
   ).json();
   assert.equal(invalid.limit, 24);
   assert.equal(invalid.page, 1);
@@ -272,8 +272,8 @@ test('source redistribution rules protect new and legacy records', async () => {
     )[0];
     assert.equal(jobSchema(job), null);
     assert.ok(!rssFeed([job]).includes('<item>'));
-    const response = await getJobsApi(
-      new Request(`https://www.devjobs.site/api/jobs?source=${source}`),
+    const response = await (
+      await getJobsApi(new Request(`https://www.devjobs.site/api/jobs?source=${source}`))
     ).json();
     assert.equal(response.total, 0);
     assert.equal(job.archived, false); // On-site discovery remains available.
@@ -296,10 +296,33 @@ test('invalid structured salaries and unsafe application URLs are ignored', () =
   }
 });
 
-test('detail pages render application URLs, source attribution and update labels', async () => {
+test('detail pages render application URLs, source attribution and update labels', async (t) => {
+  type LoadResult = { format: string; source?: string; shortCircuit?: boolean };
+  type LoadHook = (
+    url: string,
+    context: unknown,
+    nextLoad: (url: string, context: unknown) => LoadResult,
+  ) => LoadResult;
+  // Typed locally: @types/node 20 predates module.registerHooks.
+  const { registerHooks } = (await import('node:module')) as unknown as {
+    registerHooks?: (hooks: { load: LoadHook }) => void;
+  };
+  if (typeof registerHooks !== 'function') return t.skip('module.registerHooks needs Node 22.15+');
+  // Components import CSS Modules; outside the bundler, map every class name to itself.
+  registerHooks({
+    load(url, context, nextLoad) {
+      if (url.endsWith('.css'))
+        return {
+          format: 'module',
+          shortCircuit: true,
+          source: 'export default new Proxy({}, { get: (_, key) => String(key) });',
+        };
+      return nextLoad(url, context);
+    },
+  });
   const { createElement } = await import('react');
   const { renderToStaticMarkup } = await import('react-dom/server');
-  const { default: JobDetails } = await import('../src/shared/JobDetails');
+  const { JobDetail } = await import('../src/components/jobs/JobDetail');
   const job = normalizeJobs(
     [
       {
@@ -316,12 +339,49 @@ test('detail pages render application URLs, source attribution and update labels
     ],
     NOW,
   )[0];
-  const html = renderToStaticMarkup(createElement(JobDetails, { job, summary: toSummary(job) }));
+  const html = renderToStaticMarkup(
+    createElement(JobDetail, { job, summary: toSummary(job), now: NOW }),
+  );
   assert.ok(html.includes('href="https://example.com/apply?ref=himalayas"'));
   assert.ok(html.includes(`href="${raw.url}"`));
   assert.ok(html.includes('Updated at source'));
   assert.ok(html.includes('Source listing expires'));
   assert.ok(html.includes('Last seen in source feed'));
-  assert.ok(html.includes('contractor'));
-  assert.ok(html.includes('-8, -7'));
+  assert.ok(html.includes('Contract'));
+  assert.ok(html.includes('UTC−8 to UTC−7'));
+});
+
+test('plain-text descriptions become headings, lists and paragraphs without HTML', async () => {
+  const { parseDescription } = await import('../src/components/jobs/description');
+  const blocks = parseDescription(
+    'Intro <b>text</b>.\nRequirements:\n• Go\n•\nRust\n1. First\n2. Second\nTHE TEAM\nWe ship.',
+  );
+  assert.deepEqual(blocks, [
+    { type: 'paragraph', text: 'Intro <b>text</b>.' },
+    { type: 'heading', text: 'Requirements' },
+    { type: 'list', ordered: false, items: ['Go', 'Rust'] },
+    { type: 'list', ordered: true, items: ['First', 'Second'] },
+    { type: 'heading', text: 'THE TEAM' },
+    { type: 'paragraph', text: 'We ship.' },
+  ]);
+});
+
+test('row formatting shortens long values without inventing data', async () => {
+  const { compactSalary, locationLabel, relativeAge, visibleTags } =
+    await import('../src/components/jobs/format');
+  assert.equal(compactSalary('USD 121,186.33 – 152,969.12 / year'), 'USD 121.2k–153k /yr');
+  assert.equal(compactSalary('USD 14 – 18 / hour'), 'USD 14–18 /hr');
+  assert.equal(
+    compactSalary('110,000 – 150,000 (currency not provided) (pay period not provided)'),
+    '110k–150k',
+  );
+  assert.equal(compactSalary(''), '');
+  assert.equal(locationLabel('A, B, C, D, E'), 'A, B +3 more');
+  assert.equal(locationLabel('Canada, USA'), 'Canada, USA');
+  assert.equal(relativeAge('not a date', NOW), '');
+  assert.equal(relativeAge(new Date(NOW - 3 * 86_400_000).toISOString(), NOW), '3d ago');
+  assert.deepEqual(visibleTags(['Remote', 'Go', 'go', 'AWS', 'SQL', 'Rust']), {
+    shown: ['Go', 'AWS', 'SQL'],
+    hidden: 1,
+  });
 });

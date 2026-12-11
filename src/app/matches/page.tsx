@@ -1,5 +1,5 @@
 import { pageMetadata } from '@/lib/metadata';
-import Matches from '@/shared/Matches';
+import Matches from '@/components/matches/Matches';
 export const metadata = pageMetadata({
   title: 'Jobs for your skills',
   description:

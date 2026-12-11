@@ -1,0 +1,13 @@
+/* 404 and error pages: a narrow column with a running head, a message and next steps. */
+.small {
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.asideTitle {
+  margin-bottom: var(--space-3);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.browse {
+  margin-top: var(--space-8);
+}

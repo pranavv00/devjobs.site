@@ -10,7 +10,7 @@ from agent.config import DEFAULT_MAX_PAGES, WEWORKREMOTELY_URLS
 from agent.http import FeedClient
 from agent.normalize import (
     applicant_countries, clean_html, is_developer_role, normalize_job,
-    parse_relative_date, salary_details, source_identifier, strings, text, valid_job,
+    parse_relative_date, repair_mojibake, salary_details, source_identifier, strings, text, valid_job,
 )
 
 logger = logging.getLogger(__name__)
@@ -96,10 +96,14 @@ def fetch_remoteok(client, max_pages, now):
     for item in records(client.json("https://remoteok.com/api")):
         if "position" not in item:  # Legal notice; do not assume it is always index zero.
             continue
+        # RemoteOK serves some UTF-8 text already decoded as Latin-1 ("â\x80\x93" for "–").
+        fix = repair_mojibake
+        tags = item.get("tags")
         yield normalize_job(
-            "RemoteOK", title=item.get("position"), company=item.get("company"), url=item.get("url"),
-            description=item.get("description"), posted_at=item.get("date") or item.get("epoch"),
-            source_id=source_identifier(item.get("id")), tags=item.get("tags"), location=item.get("location"),
+            "RemoteOK", title=fix(item.get("position")), company=fix(item.get("company")), url=item.get("url"),
+            description=fix(item.get("description")), posted_at=item.get("date") or item.get("epoch"),
+            source_id=source_identifier(item.get("id")), location=fix(item.get("location")),
+            tags=[fix(tag) for tag in tags] if isinstance(tags, list) else tags,
             company_logo=item.get("company_logo") or item.get("logo"), employment_type=item.get("employment_type"),
             **salary_details(item.get("salary_min"), item.get("salary_max"), item.get("salary_currency"), item.get("salary_period")),
             now=now,
@@ -134,10 +138,29 @@ def fetch_jobicy(client, max_pages, now):
             )
 
 
+HIMALAYAS_WORLDWIDE = "Worldwide · no country restriction"
+
+
+def himalayas_locations(value):
+    """`locationRestrictions`: an explicit empty list means no country restriction (worldwide).
+
+    A missing or malformed field (not a list, or entries that are not text) is unknown and yields
+    no location at all; it is never read as worldwide. Lists are kept whole, never truncated.
+    """
+    if not isinstance(value, list):
+        return "", []
+    if not value:
+        return HIMALAYAS_WORLDWIDE, []
+    if not all(isinstance(item, str) and text(item) for item in value):
+        return "", []
+    locations = strings(value, limit=None)
+    return ", ".join(locations), locations
+
+
 def fetch_himalayas(client, max_pages, now):
     for data in cursor_pages(client, "https://himalayas.app/jobs/api", {"limit": 20}, max_pages):
         for item in records(data, "jobs"):
-            locations = strings(item.get("locationRestrictions"))
+            location, locations = himalayas_locations(item.get("locationRestrictions"))
             offsets = item.get("timezoneRestrictions")
             offsets = list(dict.fromkeys(str(x) for x in offsets if isinstance(x, (str, int, float)) and not isinstance(x, bool))) if isinstance(offsets, list) else []
             guid = item.get("guid", "")
@@ -146,7 +169,7 @@ def fetch_himalayas(client, max_pages, now):
                 "Himalayas", title=item.get("title"), company=item.get("companyName"), url=guid,
                 description=item.get("description"), posted_at="", updated_at=item.get("pubDate"),
                 valid_through=item.get("expiryDate"), source_id=guid,
-                location=", ".join(locations) if locations else "No country restriction · check time zones",
+                location=location,
                 applicant_countries=applicant_countries(locations), timezone_restrictions=offsets,
                 apply_url=item.get("applicationLink"), company_logo=item.get("companyLogo"),
                 employment_type=item.get("employmentType"),

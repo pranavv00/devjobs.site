@@ -1,0 +1,57 @@
+.list {
+  border-top: 1px solid var(--color-rule);
+}
+.item {
+  border-bottom: 1px solid var(--color-rule);
+}
+.question {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.25rem;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--tap);
+  padding: var(--space-4) 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+  cursor: pointer;
+  list-style: none;
+}
+.question::-webkit-details-marker {
+  display: none;
+}
+.question:hover {
+  color: var(--color-accent-text);
+}
+/* A drawn plus that turns into a minus; no glyphs, no icon font. */
+.sign {
+  position: relative;
+  width: 0.875rem;
+  height: 0.875rem;
+  justify-self: end;
+}
+.sign::before,
+.sign::after {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 1.5px;
+  margin-top: -0.75px;
+  background: currentColor;
+  transition: transform var(--duration-base) var(--ease-out);
+}
+.sign::after {
+  transform: rotate(90deg);
+}
+.item[open] .sign::after {
+  transform: rotate(0deg);
+}
+.answer {
+  max-width: 44rem;
+  padding: 0 var(--space-8) var(--space-5) 0;
+  color: var(--color-ink-2);
+  line-height: var(--leading-prose);
+}
+.answer > * + * {
+  margin-top: var(--space-3);
+}

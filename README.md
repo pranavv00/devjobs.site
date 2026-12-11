@@ -27,7 +27,7 @@
 - **SEO-optimized** — Server-rendered pages, `JobPosting` structured data (with geographic eligibility), breadcrumbs, RSS feed, XML sitemap, Open Graph/Twitter cards, and category landing pages.
 - **Privacy-first analytics** — Vercel Web Analytics (on Vercel) with URL sanitization and opt-in engagement events, or Cloudflare Web Analytics (elsewhere) loaded only on URLs that cannot contain search text. Both honor Do Not Track and never transmit search text, saved skills, or destination URLs.
 - **Accessible** — Skip-to-content link, ARIA landmarks and labels, focus-visible styles, reduced-motion support, and automated axe accessibility testing.
-- **Dual frontend** — Primary Next.js app with ISR, plus an optional Astro static site sharing the same components, styles, and data.
+- **Automatic SEO** — Every page derives its metadata and structured data from the listing; an SEO audit gate checks each refresh before it ships (see [docs/SEO-AUTOPILOT.md](docs/SEO-AUTOPILOT.md)).
 
 ## Tech Stack
 
@@ -69,10 +69,23 @@ Job data comes from the checked-in snapshot (`src/lib/jobs.json`) — no live AP
 ### Quality Checks
 
 ```sh
-npm run check        # ESLint (zero warnings) + TypeScript (strict) + 21 regression tests
+npm run check        # ESLint (zero warnings) + TypeScript (strict) + unit tests
+npm run lint         # ESLint only
+npm run typecheck    # TypeScript only
+npm test             # Unit tests (node:test)
 npm run build        # Optimized production build
-npm run verify:build # Validate 38 HTML pages, sitemap, RSS, metadata, and size budgets
+npm run seo:audit    # SEO gate: starts the build on port 3220 and audits it (exit 1 on errors)
 npm run format:check # Prettier formatting verification
+npm run format       # Apply Prettier
+```
+
+SEO commands (see [docs/SEO-AUTOPILOT.md](docs/SEO-AUTOPILOT.md)):
+
+```sh
+npm run seo:audit -- --full                 # check every job page, not a sample
+npm run seo:audit -- --base-url <url>       # audit an already running server
+npm run seo:audit -- --strict               # warnings fail too
+npm run seo:notify -- --dry-run --no-wait   # what would be sent to IndexNow / Google
 ```
 
 ### Browser Tests
@@ -104,10 +117,11 @@ devjobs.site/
 │   │   ├── q/[keyword]/page.tsx  # Category landing pages (React, Python, etc.)
 │   │   ├── matches/page.tsx      # Skill matching (client-side; data from matches/jobs.json)
 │   │   ├── saved/page.tsx        # Application tracker board
-│   │   ├── api/jobs/route.ts     # Public REST API
+│   │   ├── api/jobs/route.ts     # Public REST API (parameters in api/jobs/parameters.ts)
+│   │   ├── api/openapi.json/     # OpenAPI 3.1 description of the API
 │   │   ├── feed.xml/route.ts     # RSS 2.0 feed
 │   │   ├── sitemap.ts            # Dynamic XML sitemap
-│   │   ├── robots.ts             # robots.txt
+│   │   ├── robots.txt/route.ts   # robots.txt (AI crawler groups, content signals)
 │   │   └── components/           # Page-specific client components
 │   ├── shared/                   # Framework-neutral React components & logic
 │   │   ├── jobs.ts               # Types, filtering, matching, slug generation
@@ -128,16 +142,17 @@ devjobs.site/
 │   ├── config.py                 # Source configuration
 │   ├── http.py                   # HTTP client with retries & rate limiting
 │   └── tests/                    # 33 contract-based unit tests
-├── astro-app/                    # Optional static Astro frontend
 ├── tests/
 │   ├── jobs.test.ts              # 21 data/normalization regression tests
-│   ├── seo.test.ts               # Structured data & SEO validation
-│   └── browser/app.spec.ts       # Playwright E2E browser tests
+│   ├── seo.test.ts               # Structured data, metadata, robots.txt, OpenAPI
+│   ├── seo-audit.test.ts         # SEO audit checkers and an end-to-end fixture site
+│   └── browser/                  # Playwright E2E browser tests (app.spec.ts, seo.spec.ts)
 ├── .github/workflows/
-│   ├── main.yml                  # CI: lint, typecheck, test, build, verify
-│   └── scrape.yml                # Scheduled: scrape → test → commit → push
+│   ├── main.yml                  # CI: format, lint, typecheck, test, build, SEO audit, browser
+│   ├── scrape.yml                # Scheduled: scrape → build → SEO audit → commit → push
+│   └── seo-notify.yml            # After deploys: IndexNow / Google notifications
 ├── docs/                         # Audit reports, scraper guide
-└── scripts/verify_build.py       # Post-build validation (HTML, sitemap, budgets)
+└── scripts/seo/                  # SEO audit gate (audit*.ts) and search-engine notifier
 ```
 
 ### Data Flow
@@ -301,10 +316,13 @@ Locally: `npm run preview:cloudflare` (runs in `workerd`) or `npm run deploy:clo
 
 ### Environment Variables
 
-| Variable                                  | Required | Description                                                                                                   |
-| ----------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_ENABLE_ENGAGEMENT_ANALYTICS` | No       | Set to `true` to enable custom interaction events (requires Vercel plan with custom events). Default: `false` |
-| `NEXT_PUBLIC_CF_WEB_ANALYTICS_TOKEN`      | No       | Cloudflare Web Analytics site token. When set, replaces Vercel Web Analytics. Build-time variable.            |
+| Variable                                  | Required | Description                                                                                                                      |
+| ----------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_ENABLE_ENGAGEMENT_ANALYTICS` | No       | Set to `true` to enable custom interaction events (requires Vercel plan with custom events). Default: `false`                    |
+| `NEXT_PUBLIC_CF_WEB_ANALYTICS_TOKEN`      | No       | Cloudflare Web Analytics site token. When set, replaces Vercel Web Analytics. Build-time variable.                               |
+| `GOOGLE_SITE_VERIFICATION`                | No       | Search Console HTML-tag token. Emitted only when set. Build-time variable.                                                       |
+| `BING_SITE_VERIFICATION`                  | No       | Bing Webmaster Tools `msvalidate.01` token. Emitted only when set. Build-time variable.                                          |
+| `CANONICAL_HOST_REDIRECT`                 | No       | `1` redirects `devjobs.site` to `www`. Leave unset until the `www` DNS record works, or the site goes down. Build-time variable. |
 
 ### Post-Deployment Checklist
 
@@ -312,21 +330,9 @@ Locally: `npm run preview:cloudflare` (runs in `workerd`) or `npm run deploy:clo
 - [ ] Test rich results with [Google's Rich Results Test](https://search.google.com/test/rich-results)
 - [ ] Confirm social cards render on Twitter/LinkedIn/Slack
 - [ ] Test mobile search and filter interactions
-- [ ] Verify XML sitemap in Search Console
+- [ ] Complete the one-time setup in [docs/SEO-AUTOPILOT.md](docs/SEO-AUTOPILOT.md) (verification, sitemap submission, Cloudflare)
 - [ ] Confirm the scheduled scraper workflow is enabled
 - [ ] Monitor build failures from scraper commits
-
-## Astro Frontend (Optional)
-
-A static alternative frontend sharing the same components, styles, and data:
-
-```sh
-npm ci --prefix astro-app
-npm run build --prefix astro-app     # Generates astro-app/dist
-npm run preview --prefix astro-app
-```
-
-> **Note:** The Astro app reads a frozen snapshot at build time. Schedule daily rebuilds to keep listings fresh. Deploy only one frontend per production domain.
 
 ## Testing Summary
 
@@ -335,14 +341,14 @@ npm run preview --prefix astro-app
 | **Node.js regression** | 21 tests  | Normalization, filtering, matching, pagination, RSS, schema, storage, CSV, redistribution rules    |
 | **Python scraper**     | 33 tests  | All 8 source adapters, pagination, retries, gzip, salary parsing, HTML safety, merge behavior      |
 | **Playwright browser** | ~15 specs | Search/history, saves, cross-tab sync, statuses, CSV export, mobile flows, accessibility, metadata |
-| **Build verification** | 1 script  | 38 HTML pages, 2,888 sitemap URLs, RSS validity, metadata, semantic structure, size budgets        |
+| **SEO audit gate**     | 1 command | Sitemap pages, JobPosting validity, sitemap hygiene, link crawl, robots.txt, feeds, OpenAPI        |
 
 ## Contributing
 
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/your-feature`)
 3. Run `npm run check` and `npm run check:python` before committing
-4. Ensure `npm run build && npm run verify:build` passes
+4. Ensure `npm run build && npm run seo:audit` passes
 5. Open a Pull Request
 
 ## License

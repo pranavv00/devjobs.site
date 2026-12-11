@@ -1,11 +1,22 @@
 import type { Metadata } from 'next';
 import { pageMetadata } from '@/lib/metadata';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { findJob, getActiveJobs, loadJob, toSummary } from '@/shared/catalog';
-import { breadcrumbSchema, jobSchema, serializeJsonLd } from '@/shared/seo';
-import JobDetails from '@/shared/JobDetails';
-import JobCard from '@/shared/JobCard';
+import { findCompany, findJob, getActiveJobs, loadJob, toSummary } from '@/shared/catalog';
+import {
+  breadcrumbSchema,
+  jobPageDescription,
+  jobPageTitle,
+  jobSchema,
+  serializeJsonLd,
+} from '@/shared/seo';
+import { isIndexableJob } from '@/shared/indexability';
+import { companyHref, hubLinksForJob } from '@/shared/hubs';
 import { relatedJobs } from '@/shared/related-jobs';
+import { JobDetail } from '@/components/jobs/JobDetail';
+import { closedJobMetadata, closedJobPage } from '@/components/jobs/ClosedJob';
+import { jobHref } from '@/components/jobs/JobRow';
+import { companyLogo, withCompanyLogos } from '@/components/jobs/logos';
+import { currentTime } from '@/components/jobs/format';
 export const revalidate = 3600;
 type Props = { params: Promise<{ slug: string }> };
 // Allow canonical details and old ID/title aliases to resolve on demand.
@@ -18,26 +29,32 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params,
     job = findJob(slug);
-  if (!job) notFound();
+  if (!job) return (await closedJobMetadata(slug)) ?? notFound();
   if (slug !== job.slug) permanentRedirect(`/jobs/${job.slug}`);
-  const title = `${job.title} at ${job.company}`;
-  const description =
-    `${title}. ${job.salary ? `Salary: ${job.salary}. ` : ''}${job.excerpt}`.slice(0, 160);
+  // Listing records no longer carry excerpts; the detail chunk is cached for the page body.
+  const full = await loadJob(job);
   return pageMetadata({
-    title,
-    description,
+    title: jobPageTitle(full),
+    absoluteTitle: true,
+    description: jobPageDescription(full, full.excerpt),
     path: `/jobs/${job.slug}`,
+    // A duplicate found on a second board consolidates into its primary listing. It is not also
+    // marked noindex: noindex plus a canonical elsewhere sends search engines conflicting signals.
+    canonicalPath: `/jobs/${job.duplicateOf ?? job.slug}`,
     type: 'article',
-    noindex: job.archived,
+    noindex: !job.duplicateOf && !isIndexableJob(job),
   });
 }
 export default async function JobPage({ params }: Props) {
   const { slug } = await params,
     listing = findJob(slug);
-  if (!listing) notFound();
+  if (!listing) return (await closedJobPage(slug)) ?? notFound();
   if (slug !== listing.slug) permanentRedirect(`/jobs/${listing.slug}`);
   const job = await loadJob(listing);
-  const related = relatedJobs(job, getActiveJobs().map(toSummary));
+  const now = currentTime();
+  const related = withCompanyLogos(relatedJobs(job, getActiveJobs()).map(toSummary));
+  const company = listing.companySlug ? findCompany(listing.companySlug) : undefined;
+  const primary = listing.duplicateOf ? findJob(listing.duplicateOf) : undefined;
   const structuredData = [
     breadcrumbSchema([
       { name: 'Home', path: '/' },
@@ -47,37 +64,23 @@ export default async function JobPage({ params }: Props) {
     jobSchema(job),
   ].filter(Boolean);
   return (
-    <>
+    <div className="container">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData) }}
       />
-      <JobDetails job={job} summary={toSummary(job)} />
-      <section className="jobs-section related-jobs" aria-labelledby="related-jobs-heading">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">Keep exploring</p>
-            <h2 id="related-jobs-heading">
-              {related.length ? 'More roles to consider.' : 'Find your next opportunity.'}
-            </h2>
-          </div>
-          <a href="/jobs" className="text-link">
-            Browse all remote jobs ↗
-          </a>
-        </div>
-        {related.length > 0 && (
-          <>
-            <p className="results-summary">
-              Related skills or responsibilities. Check each employer’s location requirements.
-            </p>
-            <div className="jobs-grid">
-              {related.map((item) => (
-                <JobCard key={item.id} job={item} />
-              ))}
-            </div>
-          </>
-        )}
-      </section>
-    </>
+      <JobDetail
+        job={job}
+        summary={toSummary(job)}
+        now={now}
+        companyLogo={companyLogo(listing)}
+        companyJobCount={company?.jobs}
+        related={related}
+        primary={primary && { href: jobHref(primary), source: primary.source }}
+        hubLinks={hubLinksForJob(listing)}
+        companyHref={companyHref(listing)}
+        lastConfirmedOpen={job.lastConfirmedOpen}
+      />
+    </div>
   );
 }
