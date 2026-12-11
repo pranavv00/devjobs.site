@@ -5,6 +5,8 @@ import { generateJobSlug, stableId, type JobSummary } from './jobs';
 const EVENT = 'devjobs-storage';
 const STATUS_VALUES = ['saved', 'applied', 'interviewing', 'offer'] as const;
 export type JobStatus = (typeof STATUS_VALUES)[number];
+/** How many jobs the saved list keeps; validateSavedJobs drops anything past this. */
+export const MAX_SAVED_JOBS = 1000;
 type StorageKey = 'savedJobs' | 'jobStatuses' | 'userSkills';
 function subscribe(callback: () => void) {
   window.addEventListener('storage', callback);
@@ -79,7 +81,7 @@ function optionalFields(raw: Record<string, unknown>): Partial<JobSummary> {
 export function validateSavedJobs(value: unknown): JobSummary[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
-  return value.slice(0, 1000).flatMap((raw) => {
+  return value.slice(0, MAX_SAVED_JOBS).flatMap((raw) => {
     if (
       !raw ||
       typeof raw !== 'object' ||
@@ -123,6 +125,23 @@ export function validateSavedJobs(value: unknown): JobSummary[] {
     return [job];
   });
 }
+/**
+ * The saved list and statuses after saving or unsaving `job`, or null when the list is full.
+ * Unsaving also forgets the job's board status, so saving it again starts in "Saved".
+ */
+export function toggleSaved(
+  current: JobSummary[],
+  statuses: Record<string, JobStatus>,
+  job: JobSummary,
+): { jobs: JobSummary[]; statuses: Record<string, JobStatus> } | null {
+  if (current.some((j) => j.id === job.id)) {
+    const rest = { ...statuses };
+    delete rest[job.id];
+    return { jobs: current.filter((j) => j.id !== job.id), statuses: rest };
+  }
+  if (current.length >= MAX_SAVED_JOBS) return null;
+  return { jobs: [...current, job], statuses };
+}
 export function validateSkills(value: unknown): string[] {
   return Array.isArray(value)
     ? [
@@ -148,13 +167,12 @@ export function useSavedJobs() {
   const savedJobs = useMemo(() => validateSavedJobs(parse(raw)), [raw]);
   const jobStatuses = useMemo(() => validateStatuses(parse(rawStatuses)), [rawStatuses]);
   function toggleSave(job: JobSummary) {
-    const current = validateSavedJobs(parse(read('savedJobs')));
-    return writeStorage(
-      'savedJobs',
-      current.some((j) => j.id === job.id)
-        ? current.filter((j) => j.id !== job.id)
-        : [...current, job],
-    );
+    const statuses = validateStatuses(parse(read('jobStatuses')));
+    const next = toggleSaved(validateSavedJobs(parse(read('savedJobs'))), statuses, job);
+    if (!next || !writeStorage('savedJobs', next.jobs)) return false;
+    // Best effort: the job is already saved or removed even if this write fails.
+    if (next.statuses !== statuses) writeStorage('jobStatuses', next.statuses);
+    return true;
   }
   function updateJobStatus(id: string, status: JobStatus) {
     if (!STATUS_VALUES.includes(status)) return false;

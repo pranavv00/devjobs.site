@@ -13,7 +13,12 @@ import {
 } from '../src/shared/jobs';
 import { getActiveJobs, getAllJobs, normalizeJobs, plainText, toSummary } from '../src/shared/data';
 import { jobSchema, rssFeed, serializeJsonLd } from '../src/shared/seo';
-import { validateSavedJobs, validateSkills } from '../src/shared/storage';
+import {
+  MAX_SAVED_JOBS,
+  toggleSaved,
+  validateSavedJobs,
+  validateSkills,
+} from '../src/shared/storage';
 import { GET as getJobsApi } from '../src/app/api/jobs/route';
 import { paginate, JOBS_PER_PAGE } from '../src/shared/pagination';
 
@@ -384,4 +389,17 @@ test('row formatting shortens long values without inventing data', async () => {
     shown: ['Go', 'AWS', 'SQL'],
     hidden: 1,
   });
+});
+
+test('unsaving a job forgets its board status, and a full saved list refuses new jobs', () => {
+  const [job] = validateSavedJobs([raw]);
+  const other = { ...job, id: 'other-job' };
+  const saved = toggleSaved([], {}, job);
+  assert.deepEqual(saved?.jobs, [job]);
+  const removed = toggleSaved([job, other], { [job.id]: 'offer', [other.id]: 'applied' }, job);
+  assert.deepEqual(removed?.jobs, [other]);
+  assert.deepEqual(removed?.statuses, { [other.id]: 'applied' });
+  const full = Array.from({ length: MAX_SAVED_JOBS }, (_, i) => ({ ...job, id: `job-${i}` }));
+  assert.equal(toggleSaved(full, {}, other), null);
+  assert.equal(toggleSaved(full, {}, full[0])?.jobs.length, MAX_SAVED_JOBS - 1);
 });
