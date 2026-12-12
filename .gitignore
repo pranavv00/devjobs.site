@@ -51,3 +51,6 @@ src/generated/
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# Working notes from market research (the finished reports live in reports/)
+research_notes/

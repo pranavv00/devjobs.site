@@ -182,7 +182,9 @@ async function loadClosed(openIds: Set<string>, now: number): Promise<Map<string
 }
 
 async function main() {
-  const force = process.argv.includes('--force');
+  // OpenNext may restore generated files from a previous build. Evaluate expiry again so the
+  // new deployment's prerenders and its cache lifetime start from the same catalog clock.
+  const force = process.argv.includes('--force') || process.env.NEXT_PRIVATE_STANDALONE === 'true';
   const hash = await inputsHash();
   if (!force && (await upToDate(hash))) {
     console.log('Job data: inputs unchanged, skipping regeneration');

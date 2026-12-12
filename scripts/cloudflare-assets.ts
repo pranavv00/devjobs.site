@@ -3,10 +3,17 @@
  * stage-cloudflare-assets.ts). Assets under `cdn-cgi/` are readable through the ASSETS binding
  * but never served publicly.
  */
-import { access, cp, mkdir, readdir } from 'node:fs/promises';
+import { access, cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { JOB_DETAILS_ASSET_PATH, JOB_DETAILS_DIR } from '../src/shared/job-files';
-import { CLOSED_JOBS_ASSET_PATH, CLOSED_JOBS_DIR } from '../src/shared/closed-jobs';
+import { JOB_DETAILS_ASSET_PATH, JOB_DETAILS_DIR, JOB_INDEX_FILE } from '../src/shared/job-files';
+import { cachePolicy, ROUTE_NAMES_ASSET, POLICY_ASSET } from './cloudflare-cache-policy';
+import {
+  CLOSED_JOBS_ASSET_PATH,
+  CLOSED_JOBS_DIR,
+  type ClosedShard,
+} from '../src/shared/closed-jobs';
+import { decodeIndex } from '../src/shared/job-codec';
+import { legacyJobSlug } from '../src/shared/jobs';
 
 /**
  * Where OpenNext's static-assets incremental cache (open-next.config.ts) reads prerendered pages
@@ -45,4 +52,31 @@ export async function stageWorkerAssets(
     const count = await stage(root, source, assetPath);
     log(`Staged ${count} ${label} in .open-next/assets${assetPath}`);
   }
+  const index = JSON.parse(await readFile(join(root, JOB_INDEX_FILE), 'utf8'));
+  const manifest = JSON.parse(await readFile(join(root, '.next/prerender-manifest.json'), 'utf8'));
+  const policy = cachePolicy(index.generatedAt, manifest.routes);
+  await writeFile(join(root, '.open-next/assets', POLICY_ASSET), JSON.stringify(policy));
+
+  // On a job cache miss, preserve ID, old title and stale slug lookups. Any URL ending in
+  // the last component of a known ID may be a stale slug, including IDs containing hyphens.
+  const names = new Set(
+    Object.keys(manifest.routes).filter((path) =>
+      /^\/(companies|remote-jobs|salaries)\//.test(path),
+    ),
+  );
+  function record({ id, slug }: { id: string; slug: string }) {
+    names.add(id.slice(id.lastIndexOf('-') + 1));
+    if (!slug.endsWith(`-${id}`)) names.add(slug);
+  }
+  for (const job of decodeIndex(index)) {
+    record(job);
+    names.add(legacyJobSlug(job));
+  }
+  for (const file of await readdir(join(root, CLOSED_JOBS_DIR))) {
+    const shard: ClosedShard = JSON.parse(
+      await readFile(join(root, CLOSED_JOBS_DIR, file), 'utf8'),
+    );
+    Object.values(shard).forEach(record);
+  }
+  await writeFile(join(root, '.open-next/assets', ROUTE_NAMES_ASSET), JSON.stringify([...names]));
 }
