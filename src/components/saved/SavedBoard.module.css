@@ -1,0 +1,96 @@
+.loading {
+  padding: var(--space-8) 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.error {
+  margin-bottom: var(--space-4);
+}
+.board {
+  display: grid;
+  gap: var(--space-10);
+  margin-top: var(--space-8);
+}
+.column {
+  min-width: 0;
+  border-radius: var(--radius-md);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+.column[data-drag-over] {
+  background: var(--color-accent-soft);
+  outline: 1px dashed var(--color-accent);
+  outline-offset: 4px;
+}
+.columnTitle {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-ink);
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+.columnCount {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--color-ink-3);
+}
+.items {
+  display: grid;
+}
+.item {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-rule);
+}
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-left: calc(2.5rem + var(--space-3));
+}
+.grip {
+  display: none;
+  color: var(--color-ink-3);
+  cursor: grab;
+}
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.statusLabel {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-3);
+}
+.columnEmpty {
+  padding: var(--space-5) 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+  border-bottom: 1px solid var(--color-rule);
+}
+
+@media (min-width: 48rem) {
+  .board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-10) var(--space-8);
+  }
+}
+@media (min-width: 80rem) {
+  .board {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-6);
+  }
+  .item {
+    cursor: grab;
+  }
+  .grip {
+    display: block;
+  }
+}

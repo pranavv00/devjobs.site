@@ -1,22 +1,53 @@
 import { pageMetadata } from '@/lib/metadata';
 import { getActiveJobs, toSummary } from '@/shared/catalog';
-import { collectionSchema, serializeJsonLd, siteSchema } from '@/shared/seo';
-import Hero from '@/shared/Hero';
-import JobCard from '@/shared/JobCard';
+import { FAQS, collectionSchema, serializeJsonLd, siteSchema } from '@/shared/seo';
 import { JOBS_PER_PAGE } from '@/shared/pagination';
-import { ArrowRight } from 'lucide-react';
-import { CategoryLinks, HowItWorks, FaqSection } from '@/shared/DiscoveryContent';
+import { Hero, HowItWorks, SourcesTable } from '@/components/home/HomeSections';
+import { JobList } from '@/components/jobs/JobRow';
+import { catalogFacts, categoryLinks, countMatching, sourceCounts } from '@/components/jobs/stats';
+import { currentTime, formatCount } from '@/components/jobs/format';
+import { Section, SectionAction } from '@/components/ui/Section';
+import { LinkGrid } from '@/components/ui/LinkGrid';
+import { Faq } from '@/components/ui/Faq';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ButtonLink } from '@/components/ui/Button';
+import styles from '@/components/home/Home.module.css';
+
 export const revalidate = 3600;
 export const metadata = pageMetadata({
   title: 'Remote developer jobs — Find your next role',
   path: '/',
 });
+
 export default function Home() {
+  const now = currentTime();
   const jobs = getActiveJobs().map(toSummary);
   const visibleJobs = jobs.slice(0, JOBS_PER_PAGE);
-  const sources = [...new Set(jobs.map((job) => job.source))];
+  const facts = catalogFacts(jobs);
+  const quickFacets = [
+    {
+      href: '/jobs?salary=1',
+      label: 'Salary disclosed',
+      count: facts.withSalary,
+    },
+    {
+      href: '/jobs?days=1',
+      label: 'Posted or updated today',
+      count: countMatching(jobs, { days: '1' }, now),
+    },
+    {
+      href: '/jobs?experience=junior',
+      label: 'Junior and entry level',
+      count: countMatching(jobs, { experience: 'junior' }),
+    },
+    {
+      href: '/jobs?type=CONTRACTOR',
+      label: 'Contract and freelance',
+      count: countMatching(jobs, { employmentType: 'CONTRACTOR' }),
+    },
+  ];
   return (
-    <>
+    <div className="container">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -26,67 +57,73 @@ export default function Home() {
           ]),
         }}
       />
-      <Hero total={jobs.length} />
-      <div className="sources-strip">
-        <p>
-          One search.
-          <br />
-          Established job boards.
-        </p>
-        <div className="sources-list">
-          {sources.map((source) => (
-            <span key={source}>{source}</span>
-          ))}
-        </div>
-        <a href="/about" className="source-note">
-          How we source jobs ↗
-        </a>
-      </div>
-      <section id="jobs" className="jobs-section latest-jobs" aria-labelledby="jobs-heading">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">A good place to start</p>
-            <h2 id="jobs-heading">Your next opportunity.</h2>
-          </div>
-          <a href="/jobs" className="text-link">
-            Browse all {jobs.length.toLocaleString('en-US')} jobs{' '}
-            <ArrowRight size={17} aria-hidden="true" />
-          </a>
-        </div>
-        <div className="discovery-shortcuts" aria-label="Explore jobs by preference">
-          <a href="/jobs">Latest roles</a>
-          <a href="/jobs?salary=1">
-            Salary disclosed <ArrowRight size={14} aria-hidden="true" />
-          </a>
-          <a href="/jobs?experience=junior">Early career</a>
-          <a href="/jobs?type=CONTRACTOR">Contract work</a>
-        </div>
-        <div className="jobs-grid">
-          {visibleJobs.map((job) => (
-            <JobCard key={job.id} job={job} />
-          ))}
-        </div>
-        {!jobs.length && (
-          <div className="empty-state">
-            <h3>No recent listings right now.</h3>
-            <p>Check back after the next source refresh, or explore our job sources.</p>
-            <a href="/about" className="button button-secondary">
-              Explore job sources
-            </a>
-          </div>
+      <Hero facts={facts} now={now} />
+
+      <Section
+        id="latest"
+        kicker={`${visibleJobs.length} of ${formatCount(facts.total)}`}
+        title="Latest listings"
+        action={
+          <SectionAction href="/jobs">Browse all {formatCount(facts.total)} jobs</SectionAction>
+        }
+      >
+        {visibleJobs.length ? (
+          <>
+            <JobList jobs={visibleJobs} now={now} label="Latest listings" />
+            <div className={styles.listFooter}>
+              <p className={styles.listFooterNote}>
+                Newest first. Dates are the source’s publication date, or its last update when no
+                publication date was given.
+              </p>
+              <ButtonLink href="/jobs" prefetch={false} variant="secondary">
+                Search and filter all jobs
+              </ButtonLink>
+            </div>
+          </>
+        ) : (
+          <EmptyState
+            title="No active listings right now"
+            level={3}
+            actions={
+              <ButtonLink href="/about" variant="secondary">
+                See where listings come from
+              </ButtonLink>
+            }
+          >
+            The index is between refreshes. Check back after the next scheduled update.
+          </EmptyState>
         )}
-        {jobs.length > 0 && (
-          <div className="load-more">
-            <a href="/jobs" className="button button-secondary">
-              Explore all remote jobs <ArrowRight size={17} aria-hidden="true" />
-            </a>
-            <p>Filter by skill, location, experience, and salary.</p>
-          </div>
-        )}
-      </section>
-      <CategoryLinks />
-      <HowItWorks />
-      <FaqSection />
-    </>
+        <div className={styles.quickFacets}>
+          <h3 className={styles.subhead}>Shortcuts</h3>
+          <LinkGrid items={quickFacets} minColumn="14rem" />
+        </div>
+      </Section>
+
+      <Section
+        id="specialties"
+        title="Browse by specialty"
+        description="Counts are active listings whose title, tags or summary mention the specialty."
+      >
+        <LinkGrid items={categoryLinks(jobs)} />
+      </Section>
+
+      <Section id="how" title="How it works" split>
+        <HowItWorks sources={facts.sources} />
+      </Section>
+
+      <Section
+        id="sources"
+        title="Where the listings come from"
+        split
+        description="Public feeds and APIs from established job boards. Every listing names its source and links to the original."
+        action={<SectionAction href="/about">About our sources</SectionAction>}
+      >
+        <SourcesTable counts={sourceCounts(jobs)} total={facts.total} />
+      </Section>
+
+      <Section id="faq" title="Questions" split data-faq-section="">
+        <Faq items={FAQS.map((faq) => ({ question: faq.question, answer: faq.answer }))} />
+      </Section>
+    </div>
   );
 }

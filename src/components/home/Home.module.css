@@ -1,0 +1,114 @@
+/* ------------------------------------------------------------------ Hero */
+.hero {
+  padding-top: var(--space-10);
+}
+.heroGrid {
+  display: grid;
+  gap: var(--space-10);
+}
+.title {
+  max-width: 22ch;
+  font-family: var(--font-display);
+  font-size: var(--text-4xl);
+  font-weight: 500;
+  font-optical-sizing: auto;
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+}
+.titleQuiet {
+  display: block;
+  color: var(--color-ink-3);
+}
+.lede {
+  max-width: 38rem;
+  margin: var(--space-6) 0 var(--space-8);
+  color: var(--color-ink-2);
+  font-size: var(--text-lg);
+}
+.lede strong {
+  color: var(--color-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.factsTitle {
+  margin-bottom: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-3);
+}
+@media (min-width: 64rem) {
+  .hero {
+    padding-top: var(--space-16);
+  }
+  .heroGrid {
+    grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+    align-items: end;
+    gap: var(--space-16);
+  }
+}
+
+/* ------------------------------------------------------------ How it works */
+.steps {
+  display: grid;
+  gap: var(--space-6);
+  counter-reset: step;
+}
+.step {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-rule);
+}
+.stepNumber {
+  display: block;
+  margin-bottom: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-accent-text);
+}
+.stepTitle {
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+.stepText {
+  margin-top: var(--space-2);
+  color: var(--color-ink-2);
+}
+@media (min-width: 48rem) {
+  .steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-8);
+  }
+}
+
+.listFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+.listFooterNote {
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.quickFacets {
+  margin-top: var(--space-10);
+}
+.subhead {
+  margin-bottom: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-3);
+}
+.sourceLink {
+  text-decoration-color: var(--color-rule-strong);
+}
+.sourceLink:hover {
+  text-decoration-color: currentColor;
+}

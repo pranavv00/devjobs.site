@@ -16,6 +16,7 @@ export interface JobSummary {
   experience: string;
   employmentType: string;
   archived: boolean;
+  companyLogo?: string;
 }
 export interface Job extends JobSummary {
   description: string;
@@ -51,6 +52,7 @@ export function toSummary(job: JobSummary): JobSummary {
     experience,
     employmentType,
     archived,
+    companyLogo,
   } = job;
   return {
     id,
@@ -68,6 +70,7 @@ export function toSummary(job: JobSummary): JobSummary {
     experience,
     employmentType,
     archived,
+    ...(companyLogo ? { companyLogo } : {}),
   };
 }
 export const DAY = 86_400_000;

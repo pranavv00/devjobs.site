@@ -1,0 +1,9 @@
+.page {
+  max-width: calc(48rem + 2 * var(--gutter));
+  padding-top: var(--space-10);
+}
+.asideTitle {
+  margin-bottom: var(--space-3);
+  font-weight: 600;
+  color: var(--color-ink);
+}

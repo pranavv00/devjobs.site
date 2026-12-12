@@ -1,0 +1,106 @@
+/* Badge: a short status word. Chip: a data value such as a technology tag. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  height: 1.375rem;
+  padding: 0 0.45rem;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: var(--tracking-label);
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.badge svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+.neutral {
+  color: var(--color-ink-2);
+  border-color: var(--color-rule-strong);
+}
+.accent {
+  color: var(--color-accent-text);
+  background: var(--color-accent-soft);
+  border-color: transparent;
+}
+.positive {
+  color: var(--color-positive);
+  background: var(--color-positive-soft);
+  border-color: transparent;
+}
+.caution {
+  color: var(--color-caution);
+  background: var(--color-caution-soft);
+  border-color: transparent;
+}
+.danger {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+  border-color: transparent;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  height: 1.5rem;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-xs);
+  background: var(--color-sunken);
+  color: var(--color-ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1;
+  white-space: nowrap;
+}
+.chipMore {
+  background: transparent;
+  color: var(--color-ink-3);
+  padding-inline: 0.25rem;
+}
+
+/* Removable chip (an active filter) is a real link or button. */
+.removable {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2rem;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 1px solid var(--color-rule-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  line-height: 1.2;
+}
+.removable:hover {
+  border-color: var(--color-ink);
+  text-decoration: none;
+}
+.removable .removableLabel {
+  color: var(--color-ink-3);
+}
+.removable svg {
+  color: var(--color-ink-3);
+}
+.removable:hover svg {
+  color: var(--color-ink);
+}
+@media (max-width: 47.99rem) {
+  .removable {
+    min-height: var(--tap);
+  }
+}
+
+@media (forced-colors: active) {
+  .chip,
+  .badge {
+    border: 1px solid CanvasText;
+  }
+}

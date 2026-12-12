@@ -20,8 +20,23 @@ export default function SiteAnalytics({ provider }: { provider: AnalyticsProvide
         salary: false,
       });
     }
+    // Job rows and apply buttons are Server Components; they mark links with data attributes
+    // instead of shipping a click handler per link.
+    function onClick(event: MouseEvent) {
+      if (!(event.target instanceof Element)) return;
+      const link = event.target.closest<HTMLAnchorElement>(
+        'a[data-track-view], a[data-track-apply]',
+      );
+      if (!link) return;
+      if (link.dataset.trackApply) trackEvent('apply_click', { source: link.dataset.trackApply });
+      else if (link.dataset.trackView) trackEvent('view_job', { source: link.dataset.trackView });
+    }
     document.addEventListener('submit', onSubmit);
-    return () => document.removeEventListener('submit', onSubmit);
+    document.addEventListener('click', onClick);
+    return () => {
+      document.removeEventListener('submit', onSubmit);
+      document.removeEventListener('click', onClick);
+    };
   }, []);
   useEffect(() => {
     if (provider !== 'cloudflare' || !canLoadCloudflareBeacon(location, navigator.doNotTrack)) {

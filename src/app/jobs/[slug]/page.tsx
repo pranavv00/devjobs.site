@@ -3,9 +3,11 @@ import { pageMetadata } from '@/lib/metadata';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { findJob, getActiveJobs, loadJob, toSummary } from '@/shared/catalog';
 import { breadcrumbSchema, jobSchema, serializeJsonLd } from '@/shared/seo';
-import JobDetails from '@/shared/JobDetails';
-import JobCard from '@/shared/JobCard';
 import { relatedJobs } from '@/shared/related-jobs';
+import { JobDetail } from '@/components/jobs/JobDetail';
+import { JobList } from '@/components/jobs/JobRow';
+import { currentTime } from '@/components/jobs/format';
+import { Section, SectionAction } from '@/components/ui/Section';
 export const revalidate = 3600;
 type Props = { params: Promise<{ slug: string }> };
 // Allow canonical details and old ID/title aliases to resolve on demand.
@@ -37,6 +39,7 @@ export default async function JobPage({ params }: Props) {
   if (!listing) notFound();
   if (slug !== listing.slug) permanentRedirect(`/jobs/${listing.slug}`);
   const job = await loadJob(listing);
+  const now = currentTime();
   const related = relatedJobs(job, getActiveJobs().map(toSummary));
   const structuredData = [
     breadcrumbSchema([
@@ -47,37 +50,24 @@ export default async function JobPage({ params }: Props) {
     jobSchema(job),
   ].filter(Boolean);
   return (
-    <>
+    <div className="container">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData) }}
       />
-      <JobDetails job={job} summary={toSummary(job)} />
-      <section className="jobs-section related-jobs" aria-labelledby="related-jobs-heading">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">Keep exploring</p>
-            <h2 id="related-jobs-heading">
-              {related.length ? 'More roles to consider.' : 'Find your next opportunity.'}
-            </h2>
-          </div>
-          <a href="/jobs" className="text-link">
-            Browse all remote jobs ↗
-          </a>
-        </div>
-        {related.length > 0 && (
-          <>
-            <p className="results-summary">
-              Related skills or responsibilities. Check each employer’s location requirements.
-            </p>
-            <div className="jobs-grid">
-              {related.map((item) => (
-                <JobCard key={item.id} job={item} />
-              ))}
-            </div>
-          </>
-        )}
-      </section>
-    </>
+      <JobDetail job={job} summary={toSummary(job)} now={now} />
+      <Section
+        id="related-jobs"
+        title={related.length ? 'Similar roles' : 'Keep exploring'}
+        description={
+          related.length
+            ? 'Matched on shared skills and role keywords. Check each employer’s location requirements.'
+            : 'No close matches right now. The full directory is one click away.'
+        }
+        action={<SectionAction href="/jobs">Browse all jobs</SectionAction>}
+      >
+        {related.length > 0 && <JobList jobs={related} now={now} label="Similar roles" />}
+      </Section>
+    </div>
   );
 }

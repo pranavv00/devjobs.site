@@ -1,0 +1,79 @@
+/* Long-form reading: articles, legal pages, job descriptions. */
+.prose {
+  max-width: var(--prose-max);
+  font-size: var(--text-lg);
+  line-height: var(--leading-prose);
+  color: var(--color-ink);
+  hanging-punctuation: first;
+}
+.compact {
+  font-size: var(--text-md);
+}
+.prose > * + * {
+  margin-top: 1em;
+}
+.prose h2 {
+  margin-top: 2.25em;
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: var(--leading-snug);
+}
+.prose h3 {
+  margin-top: 1.9em;
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: var(--leading-snug);
+  letter-spacing: 0.005em;
+}
+.prose h2 + *,
+.prose h3 + * {
+  margin-top: 0.6em;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose ul,
+.prose ol {
+  padding-left: 1.4em;
+}
+.prose li + li {
+  margin-top: 0.4em;
+}
+.prose ul > li::marker {
+  content: '–  ';
+  color: var(--color-ink-3);
+}
+.prose ol > li::marker {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  color: var(--color-ink-3);
+}
+.prose a {
+  color: var(--color-ink);
+  text-decoration-color: var(--color-accent);
+}
+.prose a:hover {
+  color: var(--color-accent-text);
+}
+.prose strong {
+  font-weight: 650;
+}
+.prose blockquote {
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--color-rule-strong);
+  color: var(--color-ink-2);
+}
+.prose hr {
+  margin-block: 2em;
+}
+.muted {
+  color: var(--color-ink-3);
+  font-size: var(--text-sm);
+}
+@media (max-width: 47.99rem) {
+  .prose {
+    font-size: var(--text-md);
+  }
+}

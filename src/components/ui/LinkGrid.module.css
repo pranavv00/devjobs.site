@@ -1,0 +1,43 @@
+/* An index of links: label left, count right, hairline under each entry, set in columns. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--link-grid-min, 16rem)), 1fr));
+  column-gap: var(--space-8);
+  border-top: 1px solid var(--color-rule);
+}
+.item {
+  border-bottom: 1px solid var(--color-rule);
+}
+.link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  min-height: var(--tap);
+  padding: var(--space-3) 0;
+  text-decoration: none;
+}
+.label {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.2em;
+  transition: text-decoration-color var(--duration-fast) var(--ease-out);
+}
+.link:hover .label {
+  text-decoration-color: currentColor;
+}
+.count {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.link:hover .count {
+  color: var(--color-accent-text);
+}
+.description {
+  grid-column: 1 / -1;
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}

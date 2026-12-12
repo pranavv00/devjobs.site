@@ -1,0 +1,221 @@
+/* ------------------------------------------------------------------ List */
+.list {
+  border-top: 1px solid var(--color-rule);
+}
+.item {
+  border-bottom: 1px solid var(--color-rule);
+}
+
+/* ------------------------------------------------------------------- Row */
+.container {
+  container: job-row / inline-size;
+}
+.row {
+  --row-pad-x: var(--space-3);
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) minmax(8.5rem, auto) var(--tap);
+  grid-template-areas: 'logo main facts save';
+  column-gap: var(--space-4);
+  align-items: start;
+  margin-inline: calc(-1 * var(--row-pad-x));
+  padding: var(--space-4) var(--row-pad-x);
+  border-radius: var(--radius-sm);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+.row:hover {
+  background: var(--color-surface-hover);
+}
+
+.logo {
+  grid-area: logo;
+  padding-top: 0.125rem;
+}
+.main {
+  grid-area: main;
+  min-width: 0;
+}
+.facts {
+  grid-area: facts;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+  padding-top: 0.125rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.save {
+  grid-area: save;
+  position: relative;
+  z-index: 1;
+  margin-top: -0.5rem;
+  margin-right: -0.375rem;
+}
+
+/* Title: the link covers the whole row through ::after. */
+.title {
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+  text-wrap: pretty;
+}
+.link {
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.row:hover .link {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--color-rule-strong);
+}
+.link:visited {
+  color: var(--color-ink-2);
+}
+.link:focus-visible {
+  outline: none;
+}
+.link:focus-visible::after {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+[data-archived] .link {
+  color: var(--color-ink-2);
+}
+
+/* Company · location on one line; both truncate rather than wrap. */
+.meta {
+  display: flex;
+  min-width: 0;
+  margin-top: 0.2rem;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--color-ink-2);
+}
+.company {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--color-ink);
+}
+.location {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.location::before {
+  content: '·';
+  padding: 0 0.45em;
+  color: var(--color-ink-3);
+}
+
+/* Tags on one line; chips that would wrap are clipped whole. */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  max-height: 1.5rem;
+  overflow: hidden;
+  margin-top: var(--space-2);
+}
+.tags:empty {
+  display: none;
+}
+
+.salary {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--color-ink);
+}
+.noSalary {
+  font-size: var(--text-sm);
+  color: var(--color-rule-strong);
+}
+.when {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  font-size: var(--text-xs);
+  color: var(--color-ink-3);
+}
+.age {
+  color: var(--color-ink-2);
+}
+.source {
+  color: var(--color-ink-3);
+}
+.source::before {
+  content: '·';
+  margin-right: 0.5em;
+}
+
+/* ------------------------------------------- Narrow containers (< 640px) */
+/* A container query, so the same row adapts on phones and inside narrow columns. */
+@container job-row (max-width: 39.99rem) {
+  .row {
+    grid-template-columns: 2.5rem minmax(0, 1fr) var(--tap);
+    grid-template-areas:
+      'logo title save'
+      'logo meta meta'
+      'logo facts facts'
+      'logo tags tags';
+    column-gap: var(--space-3);
+  }
+  .logo {
+    grid-row: 1 / -1;
+  }
+  .main {
+    display: contents;
+  }
+  .title {
+    grid-area: title;
+  }
+  .meta {
+    grid-area: meta;
+  }
+  .tags {
+    grid-area: tags;
+  }
+  .facts {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.15rem;
+    margin-top: var(--space-2);
+    padding-top: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .when {
+    flex-wrap: wrap;
+  }
+  .noSalary {
+    display: none;
+  }
+  .save {
+    margin-top: -0.625rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .link:focus-visible::after {
+    outline-color: Highlight;
+  }
+}

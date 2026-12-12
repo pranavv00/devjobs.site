@@ -29,11 +29,11 @@ for path in pages:
         assert field.get('aria-label') or field.find_parent('label') or (field.get('id') and soup.find('label', attrs={'for': field['id']})), f'{path}: unnamed input'
 
 home = BeautifulSoup((BUILD / 'index.html').read_text(), 'html.parser')
-assert len(home.select('.job-card')) == 12, 'Home must serve real listings before JavaScript'
+assert len(home.select('[data-job-row]')) == 12, 'Home must serve real listings before JavaScript'
 assert (BUILD / 'index.html').stat().st_size < 300_000, 'Homepage HTML exceeds discovery budget'
 assert home.find('form', attrs={'action': '/jobs', 'method': 'get'}), 'Search must work without JavaScript'
 assert 'Remote developer jobs' in home.h1.get_text(), 'Homepage must identify its subject clearly'
-assert len(home.select('.faq-section details')) == 5
+assert len(home.select('[data-faq-section] [data-faq] details')) == 5
 for name in ['saved', 'matches']:
     soup = BeautifulSoup((BUILD / f'{name}.html').read_text(), 'html.parser')
     assert 'noindex' in soup.find('meta', attrs={'name': 'robots'})['content']

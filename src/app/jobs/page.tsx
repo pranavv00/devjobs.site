@@ -1,13 +1,28 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { pageMetadata } from '@/lib/metadata';
 import { getActiveJobs, toSummary } from '@/shared/catalog';
-import { filterJobs, filtersFromParams, filtersToParams } from '@/shared/jobs';
+import { filterJobs, filtersFromParams, type JobFilters } from '@/shared/jobs';
 import { paginate } from '@/shared/pagination';
-import JobSearch from '@/app/components/JobSearch';
-import JobCard from '@/shared/JobCard';
 import { collectionSchema, serializeJsonLd } from '@/shared/seo';
-import { ArrowLeft, ArrowRight, Search } from 'lucide-react';
+import { JobsDirectory, type FacetSpec } from '@/components/directory/JobsDirectory';
+import { ActiveFilters, jobsUrl, type ActiveFilter } from '@/components/directory/ActiveFilters';
+import { JobList } from '@/components/jobs/JobRow';
+import { facetCounts } from '@/components/jobs/stats';
+import {
+  currentTime,
+  employmentLabel,
+  experienceLabel,
+  formatCount,
+  sourceLabel,
+} from '@/components/jobs/format';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { Pagination } from '@/components/ui/Pagination';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ButtonLink } from '@/components/ui/Button';
+import { LinkGrid } from '@/components/ui/LinkGrid';
+import { Search } from 'lucide-react';
+import styles from './jobs.module.css';
+
 export const revalidate = 3600;
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
@@ -20,6 +35,15 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
     noindex: Object.keys(params).length > 0,
   });
 }
+
+const EXPERIENCE = ['intern', 'junior', 'mid', 'senior', 'lead'];
+const TYPES = ['FULL_TIME', 'PART_TIME', 'CONTRACTOR', 'INTERN', 'TEMPORARY', 'VOLUNTEER', 'OTHER'];
+const DAYS: Record<string, string> = {
+  '': 'Last 30 days',
+  '7': 'Last 7 days',
+  '1': 'Last 24 hours',
+};
+
 export default async function JobsPage({ searchParams }: Props) {
   const values = await searchParams;
   const params = new URLSearchParams(
@@ -27,22 +51,124 @@ export default async function JobsPage({ searchParams }: Props) {
       typeof value === 'string' ? [[key, value]] : [],
     ),
   );
+  const now = currentTime();
   const jobs = getActiveJobs().map(toSummary);
   const filters = filtersFromParams(params);
-  const results = paginate(filterJobs(jobs, filters), params.get('page') || undefined);
-  const sources = [...new Set(jobs.map((job) => job.source))].sort();
-  function pageUrl(page: number) {
-    const next = filtersToParams(filters);
-    if (page > 1) next.set('page', String(page));
-    return `/jobs${next.size ? `?${next}` : ''}`;
-  }
+  const matching = filterJobs(jobs, filters, now);
+  const results = paginate(matching, params.get('page') || undefined);
+  const sources = [...new Set(jobs.map((job) => job.source))].sort((a, b) =>
+    sourceLabel(a).localeCompare(sourceLabel(b)),
+  );
+  const counts = facetCounts(
+    jobs,
+    filters,
+    {
+      experience: ['', ...EXPERIENCE],
+      employmentType: ['', ...TYPES],
+      days: Object.keys(DAYS),
+      salary: ['1'],
+      source: ['', ...sources],
+    },
+    now,
+  );
+  const facets: FacetSpec[] = [
+    {
+      name: 'salary',
+      field: 'salary',
+      legend: 'Salary',
+      type: 'checkbox',
+      options: [{ value: '1', label: 'Salary listed', count: counts.salary['1'] }],
+    },
+    {
+      name: 'days',
+      field: 'days',
+      legend: 'Posted or updated',
+      options: Object.entries(DAYS).map(([value, label]) => ({
+        value,
+        label,
+        count: counts.days[value],
+      })),
+    },
+    {
+      name: 'experience',
+      field: 'experience',
+      legend: 'Experience',
+      options: [
+        { value: '', label: 'Any experience', count: counts.experience[''] },
+        ...EXPERIENCE.map((value) => ({
+          value,
+          label: experienceLabel(value),
+          count: counts.experience[value],
+        })),
+      ],
+    },
+    {
+      name: 'type',
+      field: 'employmentType',
+      legend: 'Job type',
+      options: [
+        { value: '', label: 'Any job type', count: counts.employmentType[''] },
+        ...TYPES.map((value) => ({
+          value,
+          label: employmentLabel(value),
+          count: counts.employmentType[value],
+        })),
+      ],
+      note: 'Experience and job type use source fields when available, with text-based fallbacks.',
+    },
+    {
+      name: 'source',
+      field: 'source',
+      legend: 'Source',
+      options: [
+        { value: '', label: 'All sources', count: counts.source[''] },
+        ...sources.map((value) => ({
+          value,
+          label: sourceLabel(value),
+          count: counts.source[value],
+        })),
+      ],
+    },
+  ];
+
+  const candidates: (ActiveFilter | false | '')[] = [
+    filters.query && { label: 'Search', value: `“${filters.query}”`, without: { query: '' } },
+    filters.location && { label: 'Location', value: filters.location, without: { location: '' } },
+    filters.salary && { label: 'Salary', value: 'Listed', without: { salary: false } },
+    filters.days && {
+      label: 'Posted',
+      value: (DAYS[filters.days] ?? 'Last 30 days').replace('Last', 'last'),
+      without: { days: '' },
+    },
+    filters.experience && {
+      label: 'Experience',
+      value: experienceLabel(filters.experience),
+      without: { experience: '' },
+    },
+    filters.employmentType && {
+      label: 'Job type',
+      value: employmentLabel(filters.employmentType),
+      without: { employmentType: '' },
+    },
+    filters.source && {
+      label: 'Source',
+      value: sourceLabel(filters.source),
+      without: { source: '' },
+    },
+  ];
+  const active = candidates.filter((item): item is ActiveFilter => Boolean(item));
+
+  const pageFilters: JobFilters = filters;
+  const heading = (
+    <h2 id="results-heading" className={styles.heading} aria-live="polite" aria-atomic="true">
+      <strong>{formatCount(results.total)}</strong> {results.total === 1 ? 'job' : 'jobs'}
+      {filters.query && <> for “{filters.query}”</>}
+      {filters.location && <> in “{filters.location}”</>}
+    </h2>
+  );
+
   return (
-    <div className="page-content directory-page">
-      <div className="page-heading">
-        <p className="eyebrow">Your next chapter starts here</p>
-        <h1>Find your remote developer job.</h1>
-        <p>Search by what you do. Filter by what matters. Apply at the source.</p>
-      </div>
+    <div className="container">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -51,76 +177,58 @@ export default async function JobsPage({ searchParams }: Props) {
           ),
         }}
       />
-      <JobSearch filters={filters} sources={sources} />
-      <section id="job-results" aria-labelledby="results-heading">
-        <div className="results-toolbar">
-          <h2 id="results-heading" aria-live="polite" aria-atomic="true">
-            <strong>{results.total.toLocaleString('en-US')}</strong>{' '}
-            {results.total === 1 ? 'opportunity' : 'opportunities'}
-            {filters.query && <> for “{filters.query}”</>}
-            {filters.location && <> · {filters.location}</>}
-          </h2>
-          <span>
-            {filters.sort === 'company' ? 'Sorted by company A–Z' : 'Newest source dates first'}
-          </span>
-        </div>
+      <PageHeader
+        label="Directory"
+        meta={`${formatCount(jobs.length)} active listings`}
+        title="Remote developer jobs"
+        lede="Search by what you do, filter by what matters, then apply at the source. Results are newest first unless you sort by company."
+      />
+      <JobsDirectory filters={filters} facets={facets} total={results.total} heading={heading}>
+        <ActiveFilters filters={pageFilters} items={active} />
         {results.items.length ? (
           <>
-            <div className="jobs-grid">
-              {results.items.map((job) => (
-                <JobCard key={job.id} job={job} />
-              ))}
-            </div>
-            <nav className="pagination" aria-label="Job results pages">
-              {results.page > 1 ? (
-                <Link
-                  prefetch={false}
-                  className="button button-secondary"
-                  href={pageUrl(results.page - 1)}
-                >
-                  <ArrowLeft size={16} aria-hidden="true" />
-                  Previous
-                </Link>
-              ) : (
-                <span />
-              )}
-              <p>
-                Page {results.page} of {results.pages}
-                <span>
-                  Showing {results.start + 1}–{results.start + results.items.length} of{' '}
-                  {results.total.toLocaleString('en-US')}
-                </span>
-              </p>
-              {results.page < results.pages ? (
-                <Link
-                  prefetch={false}
-                  className="button button-secondary"
-                  href={pageUrl(results.page + 1)}
-                >
-                  Next jobs
-                  <ArrowRight size={16} aria-hidden="true" />
-                </Link>
-              ) : (
-                <span />
-              )}
-            </nav>
+            <JobList jobs={results.items} now={now} label="Job results" />
+            <Pagination
+              page={results.page}
+              pages={results.pages}
+              hrefFor={(page) => jobsUrl(filters, page)}
+              label="Job results pages"
+              summary={`Showing ${formatCount(results.start + 1)}–${formatCount(
+                results.start + results.items.length,
+              )} of ${formatCount(results.total)}`}
+            />
           </>
         ) : (
-          <div className="empty-state">
-            <Search size={32} aria-hidden="true" />
-            <h3>No jobs match these filters.</h3>
-            <p>Try a broader skill or country, or clear your filters to explore recent roles.</p>
-            <Link prefetch={false} href="/jobs" className="button button-secondary">
-              Reset all filters
-            </Link>
-            <div className="empty-suggestions">
-              <a href="/q/react-remote-jobs">React jobs</a>
-              <a href="/q/python-remote-jobs">Python jobs</a>
-              <a href="/jobs?salary=1">Jobs with salary details</a>
-            </div>
+          <div className={styles.empty}>
+            <EmptyState
+              level={3}
+              icon={<Search size={20} />}
+              title="No jobs match these filters"
+              actions={
+                <ButtonLink href="/jobs" prefetch={false} scroll={false} variant="primary">
+                  Reset all filters
+                </ButtonLink>
+              }
+              aside={
+                <>
+                  <p className={styles.emptyAsideTitle}>Or start from a popular specialty</p>
+                  <LinkGrid
+                    minColumn="12rem"
+                    items={[
+                      { href: '/q/react-remote-jobs', label: 'React jobs' },
+                      { href: '/q/python-remote-jobs', label: 'Python jobs' },
+                      { href: '/jobs?salary=1', label: 'Jobs with a salary' },
+                    ]}
+                  />
+                </>
+              }
+            >
+              Try a broader skill or location, or remove a filter. Location only matches the
+              employer’s own wording, so “Europe” and “Germany” can return different jobs.
+            </EmptyState>
           </div>
         )}
-      </section>
+      </JobsDirectory>
     </div>
   );
 }
