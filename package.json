@@ -25,7 +25,8 @@
     "check:python": "python3 -m unittest discover -s agent/tests -v",
     "format": "prettier --write . --ignore-unknown",
     "format:check": "prettier --check . --ignore-unknown",
-    "verify:build": "python3 scripts/verify_build.py"
+    "verify:build": "python3 scripts/verify_build.py",
+    "seo:notify": "tsx scripts/seo/notify.ts"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.20.19",

@@ -1,0 +1,120 @@
+# Tell search engines about added / changed / removed pages after every data refresh and deploy.
+# See docs/SEO-AUTOPILOT.md. The notifier waits for Cloudflare to serve the new commit, diffs the
+# live sitemap against the previous run, and notifies IndexNow (and Google, if configured).
+name: SEO notify
+on:
+  # After the twice-daily listings refresh. Its bot push uses GITHUB_TOKEN, which does not trigger
+  # `push` workflows, so this is the only signal for data-only changes.
+  workflow_run:
+    workflows: ['Refresh job listings']
+    types: [completed]
+    branches: [main]
+  # After code deploys (Cloudflare Workers Builds deploys every push to main).
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run: print exactly what would be sent, send nothing, keep saved state unchanged'
+        type: boolean
+        default: true
+      accept_mass_removal:
+        description: 'Submit removals even though over half of the sitemap disappeared (check the site first)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  # Read the previous run's state artifact.
+  actions: read
+concurrency:
+  # One run at a time so two runs never read and write the diff state concurrently. GitHub keeps at
+  # most one queued run; a superseded queued run loses nothing because the next run diffs against
+  # the last saved state.
+  group: seo-notify
+  cancel-in-progress: false
+jobs:
+  notify:
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'chore: refresh job listings')) ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      STATE_ARTIFACT: seo-notify-state
+      STATE_FILE: .seo-state/state.json
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # Enough history to recognise that a newer live commit already contains ours.
+          fetch-depth: 100
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+
+      - name: Restore diff state from the previous run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .seo-state
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$STATE_ARTIFACT&per_page=100" \
+            --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")] | sort_by(.created_at) | last | .id // empty') || id=''
+          if [ -z "$id" ]; then
+            echo "No saved state found: first-run rules apply (only recently modified pages are submitted, no removals)."
+            exit 0
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > state.zip && unzip -o -q state.zip -d .seo-state; then
+            echo "Restored state from artifact $id"
+          else
+            echo "::warning title=SEO notify::Could not download state artifact $id; first-run rules apply."
+            rm -f "$STATE_FILE"
+          fi
+          rm -f state.zip
+
+      - name: Notify search engines
+        id: notify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DRY_RUN_INPUT: ${{ inputs.dry_run }}
+          SEO_ACCEPT_MASS_REMOVAL: ${{ inputs.accept_mass_removal }}
+          # workflow_run / push / dispatch: the newest commit on main, which Cloudflare deploys next.
+          SEO_EXPECTED_SHA: ${{ github.sha }}
+          GOOGLE_INDEXING_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_INDEXING_SERVICE_ACCOUNT }}
+          GOOGLE_INDEXING_DAILY_BUDGET: ${{ vars.GOOGLE_INDEXING_DAILY_BUDGET }}
+        run: |
+          args=(--state "$STATE_FILE" --report seo-report.json)
+          if [ "$EVENT_NAME" = workflow_dispatch ] && [ "$DRY_RUN_INPUT" != false ]; then
+            args+=(--dry-run)
+          fi
+          npm run --silent seo:notify -- "${args[@]}"
+
+      - name: Save diff state for the next run
+        # Also after a failed run: the notifier only rewrites state after a complete run, so this
+        # re-saves the restored state and keeps it from expiring.
+        if: >-
+          always() && github.ref == 'refs/heads/main' &&
+          !(github.event_name == 'workflow_dispatch' && inputs.dry_run) &&
+          hashFiles('.seo-state/state.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: seo-notify-state
+          path: .seo-state/state.json
+          include-hidden-files: true
+          overwrite: true
+          if-no-files-found: ignore
+          # Every run re-saves, so state lives as long as the workflow keeps running. 14 days keeps
+          # the number of state artifacts well under the 100 the restore step reads in one page.
+          retention-days: 14
+
+      - name: Keep the run report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seo-notify-report
+          path: seo-report.json
+          overwrite: true
+          if-no-files-found: ignore
+          retention-days: 30
