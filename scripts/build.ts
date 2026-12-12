@@ -29,6 +29,9 @@ const [command, args] = useOpenNext
 console.log(`[build] target: ${useOpenNext ? 'Cloudflare (OpenNext)' : 'Next.js'}`);
 
 const result = spawnSync(command, args, {
+  env: process.env.NEXT_PRIVATE_STANDALONE
+    ? { ...process.env, DEVJOBS_PRERENDER: 'all' }
+    : process.env,
   stdio: 'inherit',
   shell: process.platform === 'win32',
 });

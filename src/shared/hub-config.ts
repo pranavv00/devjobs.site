@@ -11,12 +11,10 @@ import type { CatalogJob } from './jobs';
 // Prerendering
 
 /**
- * Single-facet landing pages, salary pages, the index pages and feeds are always prerendered.
- * Combination and company pages (about 1,500 of them, roughly 850 MB of prerender output) render
- * on demand instead, because every prerendered page is uploaded again on each twice-daily refresh.
- * Build with DEVJOBS_PRERENDER=all to prerender those too.
+ * Workers serve the full catalog from build artifacts to stay within the Free CPU budget.
+ * Node hosts can render the long tail on demand or opt into the full build.
  */
-export function prerenderEveryHub(): boolean {
+export function prerenderFullCatalog(): boolean {
   return process.env.DEVJOBS_PRERENDER === 'all';
 }
 

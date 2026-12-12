@@ -1,6 +1,7 @@
 node_modules
 .next
 src/lib/jobs.json
+src/lib/closed-jobs.json
 package-lock.json
 next-env.d.ts
 playwright-report
@@ -10,3 +11,6 @@ src/generated
 .open-next
 .wrangler
 .claude
+
+research_notes
+reports

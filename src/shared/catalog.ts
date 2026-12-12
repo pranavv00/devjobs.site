@@ -5,6 +5,7 @@
  * this module bundles only the listing index and reads full job records on demand.
  */
 import generatedIndex from '../generated/job-index.json';
+import { BUILD_CLOCK_MAX_AGE } from './catalog-clock';
 import { companyKey } from './companies';
 import { decodeIndex } from './job-codec';
 import { buildCompanies, selectFeatured, type CompanyProfile } from './curation';
@@ -44,14 +45,14 @@ export const CATALOG_CLOCK_ENV = 'DEVJOBS_CATALOG_CLOCK';
 /** When the bundled index was generated: the clock the build used for everything it prerendered. */
 const BUILT_AT = Date.parse((generatedIndex as { generatedAt?: string }).generatedAt ?? '');
 /** A deploy older than this (three missed refreshes) stops trusting its build clock. */
-export const BUILD_CLOCK_MAX_AGE = 36 * 60 * 60 * 1000;
+export { BUILD_CLOCK_MAX_AGE };
 
 /**
  * The clock that decides which listings are open.
  *
  * One deploy serves one catalog: while the build is fresh this is the build's own time, not the
- * request's. Sitemaps and landing pages are prerendered at build time, while job, combination and
- * company pages render on demand; if those judged "older than 30 days" by the request time, a
+ * request's. Build-time pages and on-demand routes share that clock. If an on-demand route
+ * judged "older than 30 days" by the request time, a
  * listing ageing out between two refreshes would make a prerendered page link to a page that now
  * 404s, or leave a sitemap URL noindex. The listing simply closes at the next refresh instead,
  * at most 12 hours later. If refreshes stop for longer than BUILD_CLOCK_MAX_AGE the real clock

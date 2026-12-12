@@ -1,7 +1,18 @@
 import type { Metadata } from 'next';
 import { pageMetadata } from '@/lib/metadata';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { findCompany, findJob, getActiveJobs, loadJob, toSummary } from '@/shared/catalog';
+import {
+  catalogNow,
+  findCompany,
+  findJob,
+  getActiveJobs,
+  loadJob,
+  toSummary,
+} from '@/shared/catalog';
+import { CLOSED_JOBS_DIR, isLiveTombstone, type ClosedShard } from '@/shared/closed-jobs';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { prerenderFullCatalog } from '@/shared/hub-config';
 import {
   breadcrumbSchema,
   jobPageDescription,
@@ -21,10 +32,20 @@ export const revalidate = 3600;
 type Props = { params: Promise<{ slug: string }> };
 // Allow canonical details and old ID/title aliases to resolve on demand.
 export const dynamicParams = true;
-export function generateStaticParams() {
-  return getActiveJobs()
-    .slice(0, 24)
-    .map((job) => ({ slug: job.slug }));
+export async function generateStaticParams() {
+  if (!prerenderFullCatalog())
+    return getActiveJobs()
+      .slice(0, 24)
+      .map(({ slug }) => ({ slug }));
+  const slugs = new Set(getActiveJobs({ includeDuplicates: true }).map((job) => job.slug));
+  const now = catalogNow();
+  for (const file of await readdir(CLOSED_JOBS_DIR)) {
+    const shard: ClosedShard = JSON.parse(await readFile(join(CLOSED_JOBS_DIR, file), 'utf8'));
+    for (const job of Object.values(shard)) {
+      if (isLiveTombstone(job, now)) slugs.add(job.slug);
+    }
+  }
+  return [...slugs].map((slug) => ({ slug }));
 }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params,
