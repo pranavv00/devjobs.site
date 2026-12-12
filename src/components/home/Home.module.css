@@ -4,6 +4,9 @@
 }
 .heroGrid {
   display: grid;
+  /* One column that may shrink below its content's natural width: the search field's built-in
+     width (about 316 px) otherwise made the hero 326 px wide on a 320 px phone. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
 }
 .title {
