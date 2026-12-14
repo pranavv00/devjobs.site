@@ -100,3 +100,17 @@ test('job data generation is skipped when its inputs are unchanged', async () =>
   });
   assert.match(output, /inputs unchanged, skipping/);
 });
+
+for (const query of ['region=europe&strict=1', 'sort=salary', 'sort=newest']) {
+  test(`jobs API matches the syndicated directory for ${query}`, async () => {
+    const { GET } = await import('../src/app/api/jobs/route');
+    const { canSyndicate } = await import('../src/shared/sources');
+    const { filterJobs, filtersFromParams } = await import('../src/shared/jobs');
+    const eligible = catalog.getActiveJobs().filter(canSyndicate);
+    const expected = filterJobs(eligible, filtersFromParams(new URLSearchParams(query)));
+    const response = await GET(new Request(`https://example.org/api/jobs?${query}&limit=5`));
+    const { total, jobs } = await response.json();
+    assert.equal(total, expected.length);
+    assert.deepEqual(jobs, (await catalog.loadJobs(expected.slice(0, 5))).map(toSummary));
+  });
+}
