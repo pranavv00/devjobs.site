@@ -28,7 +28,7 @@ from html import escape, unescape
 from urllib.parse import quote
 
 from agent.ats_boards import ATS_BOARDS
-from agent.normalize import normalize_job, salary_details, source_identifier, strings, text
+from agent.normalize import normalize_job, salary_details, source_identifier, text
 
 logger = logging.getLogger(__name__)
 
@@ -78,11 +78,22 @@ def each_board(source, client, fetch_board):
         raise ValueError(f"{len(failed)} of {len(boards)} {source} boards failed: {', '.join(failed)}")
 
 
+def plain(value):
+    """A plain-text JSON field, made safe for normalize_job, which reads every field as HTML.
+
+    The three APIs send titles, locations and team names as plain text ("Senior R&D"). Read as
+    HTML, a trailing "&D" can be taken for an entity and dropped ("Senior RD" on Python 3.12.3),
+    so the text is HTML-escaped once here and decoded once by normalize_job's text()/strings().
+    Pass these values straight to normalize_job: cleaning them again here would undo the escape.
+    """
+    return escape(value, quote=False) if isinstance(value, str) else ""
+
+
 def _names(value, key="name"):
     """Names from a list of objects such as Greenhouse departments ([{"name": "Engineering"}])."""
     if not isinstance(value, list):
         return []
-    return strings([item.get(key) for item in value if isinstance(item, dict) and isinstance(item.get(key), str)])
+    return [plain(item.get(key)) for item in value if isinstance(item, dict) and isinstance(item.get(key), str)]
 
 
 # --- Greenhouse -------------------------------------------------------------------------------
@@ -99,16 +110,16 @@ def greenhouse_jobs(client, board, company, now):
     for item in data["jobs"]:
         if not isinstance(item, dict):
             continue
-        location = text(item["location"].get("name")) if isinstance(item.get("location"), dict) else ""
+        location = item["location"].get("name") if isinstance(item.get("location"), dict) else ""
         posted = item.get("first_published") or ""
         yield normalize_job(
-            "Greenhouse", title=item.get("title"), company=company, url=item.get("absolute_url"),
+            "Greenhouse", title=plain(item.get("title")), company=plain(company), url=item.get("absolute_url"),
             description=unescape(item["content"]) if isinstance(item.get("content"), str) else "",
             posted_at=posted,
             # Without a first-published date, `updated_at` would make an old opening look new to
             # the 30-day freshness rule, so it is only kept alongside a real posting date.
             **({"updated_at": item.get("updated_at")} if posted else {}),
-            source_id=source_identifier(item.get("id")), location=location,
+            source_id=source_identifier(item.get("id")), location=plain(location),
             remote=says_remote(location), categories=_names(item.get("departments")),
             allow_syndication=False, now=now,
         )
@@ -143,7 +154,7 @@ def lever_description(item):
     parts = [item.get(key) for key in ("description", "additional") if isinstance(item.get(key), str)]
     for section in item.get("lists") or []:
         if isinstance(section, dict) and isinstance(section.get("content"), str):
-            parts.append(f"<h3>{escape(text(section.get('text')))}</h3><ul>{section['content']}</ul>")
+            parts.append(f"<h3>{plain(section.get('text'))}</h3><ul>{section['content']}</ul>")
     return "".join(parts)
 
 
@@ -155,18 +166,19 @@ def lever_jobs(client, board, company, now):
         if not isinstance(item, dict):
             continue
         categories = item.get("categories") if isinstance(item.get("categories"), dict) else {}
-        locations = strings(categories.get("allLocations"), limit=None) or strings([categories.get("location") or ""], limit=None)
-        location = "; ".join(locations)
+        locations = categories.get("allLocations") if isinstance(categories.get("allLocations"), list) else []
+        locations = [entry for entry in locations if isinstance(entry, str) and entry.strip()]
+        location = "; ".join(dict.fromkeys(locations)) or (categories.get("location") or "")
         workplace = text(item.get("workplaceType")).lower()
         created = item.get("createdAt")
         yield normalize_job(
-            "Lever", title=item.get("text"), company=company, url=item.get("hostedUrl"),
+            "Lever", title=plain(item.get("text")), company=plain(company), url=item.get("hostedUrl"),
             apply_url=item.get("applyUrl"), description=lever_description(item),
             posted_at=created / 1000 if isinstance(created, (int, float)) and not isinstance(created, bool) else "",
-            source_id=source_identifier(item.get("id")), location=location,
+            source_id=source_identifier(item.get("id")), location=plain(location),
             remote=workplace == "remote" or (workplace in {"", "unspecified"} and says_remote(location)),
             employment_type=categories.get("commitment"),
-            categories=strings([categories.get("team") or "", categories.get("department") or ""]),
+            categories=[plain(categories.get(key)) for key in ("team", "department") if categories.get(key)],
             allow_syndication=False, now=now, **lever_salary(item.get("salaryRange")),
         )
 
@@ -203,15 +215,15 @@ def ashby_jobs(client, board, company, now):
     for item in data["jobs"]:
         if not isinstance(item, dict) or item.get("isListed") is False:
             continue
-        location = text(item.get("location"))
+        location = item.get("location") if isinstance(item.get("location"), str) else ""
         workplace = text(item.get("workplaceType")).lower()
         yield normalize_job(
-            "Ashby", title=item.get("title"), company=company, url=item.get("jobUrl"),
+            "Ashby", title=plain(item.get("title")), company=plain(company), url=item.get("jobUrl"),
             apply_url=item.get("applyUrl"), description=item.get("descriptionHtml") or "",
             posted_at=item.get("publishedAt") or "", source_id=source_identifier(item.get("id")),
-            location=location, remote=workplace == "remote" or (not workplace and says_remote(location)),
+            location=plain(location), remote=workplace == "remote" or (not workplace and says_remote(location)),
             employment_type=item.get("employmentType"),
-            categories=strings([item.get("department") or "", item.get("team") or ""]),
+            categories=[plain(item.get(key)) for key in ("department", "team") if item.get(key)],
             allow_syndication=False, now=now, **ashby_salary(item),
         )
 

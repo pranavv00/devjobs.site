@@ -154,6 +154,15 @@ class LeverTests(unittest.TestCase):
         self.assertIn("Equal opportunity", job["description"])
         self.assertFalse(job["allow_syndication"])
 
+    def test_plain_text_fields_keep_ampersands(self):
+        # Regression: read as HTML on Python 3.12.3, a trailing "&D" was dropped ("R&D" -> "RD").
+        posting = {**LEVER[0], "text": "Software Engineer, R&D", "categories": {
+            **LEVER[0]["categories"], "team": "Q&A", "allLocations": ["Remote - US & Canada"]}}
+        jobs, _ = scrape(["Lever"], lambda request: httpx.Response(200, json=[posting]))
+        self.assertEqual(jobs[0]["title"], "Software Engineer, R&D")
+        self.assertEqual(jobs[0]["categories"], ["Q&A", "R&D"])
+        self.assertEqual(jobs[0]["location"], "Remote - US & Canada")
+
     def test_salary_intervals(self):
         self.assertEqual(ats.lever_salary({"currency": "GBP", "interval": "per-hour-wage", "min": 40, "max": 60})["salary_period"], "HOUR")
         self.assertEqual(ats.lever_salary({"currency": "EUR", "interval": "per-month-salary", "min": 4000})["salary_period"], "MONTH")
