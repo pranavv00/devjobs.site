@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { pageMetadata } from '@/lib/metadata';
 import { getActiveJobs, toSummary } from '@/shared/catalog';
-import { TIMEZONE_OFFSETS, filterJobs, filtersFromParams, type JobFilters } from '@/shared/jobs';
+import { TIMEZONE_OFFSETS, filterJobs, filtersFromParams, filtersToParams } from '@/shared/jobs';
 import { facetCounts } from '@/shared/facets';
 import { countryByCode } from '@/shared/locations';
 import { REGIONS, regionLabel } from '@/shared/regions';
@@ -14,6 +14,8 @@ import {
   type PlaceSpec,
   type TimezoneSpec,
 } from '@/components/directory/JobsDirectory';
+import { canSyndicate } from '@/shared/sources';
+import { SearchAlert } from '@/components/directory/SearchAlert';
 import { ActiveFilters, jobsUrl, type ActiveFilter } from '@/components/directory/ActiveFilters';
 import { JobList } from '@/components/jobs/JobRow';
 import { withCompanyLogos } from '@/components/jobs/logos';
@@ -294,7 +296,7 @@ export default async function JobsPage({ searchParams }: Props) {
   ];
   const active = candidates.filter((item): item is ActiveFilter => Boolean(item));
 
-  const pageFilters: JobFilters = filters;
+  const alertQuery = filtersToParams({ ...filters, sort: 'newest' }).toString();
   const where = filters.country
     ? countryName(filters.country)
     : filters.region
@@ -344,7 +346,10 @@ export default async function JobsPage({ searchParams }: Props) {
         total={results.total}
         heading={heading}
       >
-        <ActiveFilters filters={pageFilters} items={active} />
+        <ActiveFilters filters={filters} items={active} />
+        {alertQuery && canSyndicate({ source: filters.source }) && (
+          <SearchAlert key={alertQuery} path={`/api/alerts?${alertQuery}`} />
+        )}
         {rows.length ? (
           <>
             <JobList jobs={rows} now={now} label="Job results" />

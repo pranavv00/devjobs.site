@@ -191,6 +191,7 @@ const compactAmount = (value: number) =>
 /** "USD 108k–154.3k/yr" from structured pay; short source text otherwise; '' when unknown. */
 export function shortSalary(job: Pick<Job, 'salary' | 'salaryDetails'>): string {
   const pay = job.salaryDetails;
+  if (pay && hasOutlierAnnualUsd(pay)) return '';
   if (pay && (pay.min || pay.max)) {
     const low = pay.min ? compactAmount(pay.min) : '';
     const high = pay.max ? compactAmount(pay.max) : '';
@@ -317,8 +318,15 @@ export function feedJobs<
 >(jobs: T[]): T[] {
   return jobs.filter((job) => !job.archived && canSyndicate(job) && isIndexableJob(job));
 }
-export function rssFeed(jobs: Job[]): string {
-  return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>DevJobs — Remote developer jobs</title><link>${SITE_URL}/</link><description>${escapeXml(SITE_DESCRIPTION)}</description><language>en-us</language><atom:link href="${SITE_URL}/feed.xml" rel="self" type="application/rss+xml"/>${jobs
+export function rssFeed(
+  jobs: Job[],
+  channel = {
+    title: 'DevJobs — Remote developer jobs',
+    path: '/',
+    self: '/feed.xml',
+  },
+): string {
+  return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>${escapeXml(channel.title)}</title><link>${escapeXml(absoluteUrl(channel.path))}</link><description>${escapeXml(SITE_DESCRIPTION)}</description><language>en-us</language><atom:link href="${escapeXml(absoluteUrl(channel.self))}" rel="self" type="application/rss+xml"/>${jobs
     .filter((job) => !job.archived && canSyndicate(job))
     .slice(0, RSS_ITEM_LIMIT)
     .map((job) => {
