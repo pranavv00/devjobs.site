@@ -10,6 +10,7 @@ import {
   matchesTerm,
   parseOffset,
   parseOffsets,
+  postedTime,
   sortJobs,
   timezoneMatch,
   toSummary,
@@ -514,4 +515,64 @@ test('highest pay keeps source outliers visible but out of the comparable USD ti
     sortJobs([high, low, valid], 'salary').map((j) => j.id),
     [valid.id, high.id, low.id],
   );
+});
+
+// postedTime and facetCounts remember per-listing values (a CPU saving on /jobs). These guard the
+// one way that could go wrong: a reused listing object whose fields change must not keep old values.
+test('postedTime matches Date.parse and re-parses when posted_at changes', () => {
+  const listing = job({ posted_at: '2026-10-20T10:00:00Z' });
+  assert.equal(postedTime(listing), Date.parse('2026-10-20T10:00:00Z'));
+  listing.posted_at = '2026-10-01T10:00:00Z';
+  assert.equal(postedTime(listing), Date.parse('2026-10-01T10:00:00Z'));
+  listing.posted_at = 'not a date';
+  assert.ok(Number.isNaN(postedTime(listing)));
+  // The date filter and the newest-first sort see the new value too.
+  listing.posted_at = '2026-10-21T11:00:00Z';
+  const older = job({ posted_at: '2026-10-10T10:00:00Z' });
+  assert.deepEqual(
+    filterJobs([older, listing], { ...DEFAULT_FILTERS, days: '1' }, NOW).map((j) => j.slug),
+    [listing.slug],
+  );
+});
+
+test('facet counts follow a listing whose regions, countries or time zones are replaced', () => {
+  const listing = job({ countries: ['DE'], timezones: [1] });
+  const before = facetCounts([listing], DEFAULT_FILTERS, NOW);
+  assert.equal(before.region.europe.viaCountries, 1);
+  assert.equal(before.timezone['1'], 1);
+  listing.countries = ['IN'];
+  listing.regions = ['europe'];
+  listing.timezones = [5.5];
+  const after = facetCounts([listing], DEFAULT_FILTERS, NOW);
+  assert.equal(after.region.europe.named, 1);
+  assert.equal(after.region.europe.viaCountries, 0);
+  assert.equal(after.region.apac.viaCountries, 1);
+  assert.equal(after.timezone['1'], undefined);
+  assert.equal(after.timezone['5.5'], 1);
+  // Repeat calls on unchanged listings give the same answer as the first call.
+  assert.deepEqual(facetCounts([listing], DEFAULT_FILTERS, NOW), after);
+});
+
+test('repeat facet counts on the same catalog: same answer, fresh "posted within" counts, no shared objects', () => {
+  const catalog = [
+    job({ posted_at: '2026-10-21T06:00:00Z', skills: ['go'], countries: ['DE'] }),
+    job({ posted_at: '2026-10-18T06:00:00Z', skills: ['rust'] }),
+  ];
+  const filters = { ...DEFAULT_FILTERS, skill: 'go' };
+  const first = facetCounts(catalog, filters, NOW);
+  assert.deepEqual(first.days, { '1': 1, '7': 1, '30': 1 });
+  // Reused counts still judge age against the new clock: ten days later nothing is a day old.
+  const later = facetCounts(catalog, filters, NOW + 10 * 86_400_000);
+  assert.deepEqual(later.days, { '1': 0, '7': 0, '30': 1 });
+  assert.deepEqual({ ...later, days: first.days }, first);
+  // Sorting never changes counts, and a changed result can't leak into the next request.
+  first.skill.go = 99;
+  first.region.europe.viaCountries = 99;
+  const sorted = facetCounts(catalog, { ...filters, sort: 'salary' }, NOW);
+  assert.equal(sorted.skill.go, 1);
+  assert.equal(sorted.region.europe.viaCountries, 1);
+  // A "posted within" filter is never served from the memo.
+  const week = facetCounts(catalog, { ...filters, days: '7' }, NOW);
+  assert.equal(week.total, 1);
+  assert.equal(week.skill.rust, 1);
 });

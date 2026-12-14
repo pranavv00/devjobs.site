@@ -9,6 +9,7 @@
 import {
   TIMEZONE_OFFSETS,
   compileFilters,
+  postedTime,
   timezoneMatch,
   type CatalogJob,
   type FilterDimension,
@@ -65,11 +66,120 @@ const bump = (record: Record<string, number>, key: string) => {
   record[key] = (record[key] ?? 0) + 1;
 };
 
+/**
+ * Per-listing facet keys that depend only on the listing, remembered per listing object.
+ *
+ * Why: facetCounts walks every listing (~5.5k) on every /jobs request. Rebuilding two Sets of
+ * region slugs and joining the time zone list per listing per request was close to half of the
+ * function's CPU time, and /jobs runs on a Worker plan with a 10 ms CPU budget per request.
+ * Listing objects live for the whole isolate (catalog.ts), so these are computed once.
+ *
+ * Safety: an entry is reused only while the listing still holds the very same `regions`,
+ * `countries` and `timezones` arrays (reference equality); a rebuilt or edited record is
+ * recomputed. The counts are identical to computing the values inline.
+ */
+interface FacetKeys {
+  regions: CatalogJob['regions'];
+  countries: CatalogJob['countries'];
+  timezones: CatalogJob['timezones'];
+  /** Regions the listing names, plus every region nested in or containing them. */
+  named: readonly string[];
+  /** Regions reached only through a listed country (never also in `named`). */
+  viaCountries: readonly string[];
+  /** `timezones` joined with commas: the cache key for which offset options a list fits. */
+  timezoneKey: string;
+}
+const facetKeyCache = new WeakMap<object, FacetKeys>();
+function facetKeys(job: CatalogJob): FacetKeys {
+  const cached = facetKeyCache.get(job);
+  if (
+    cached &&
+    cached.regions === job.regions &&
+    cached.countries === job.countries &&
+    cached.timezones === job.timezones
+  )
+    return cached;
+  const named = new Set((job.regions ?? []).flatMap(relatedRegions));
+  const via = new Set((job.countries ?? []).flatMap(regionsOfCountry));
+  const keys: FacetKeys = {
+    regions: job.regions,
+    countries: job.countries,
+    timezones: job.timezones,
+    named: [...named],
+    viaCountries: [...via].filter((slug) => !named.has(slug)),
+    timezoneKey: (job.timezones ?? []).join(','),
+  };
+  facetKeyCache.set(job, keys);
+  return keys;
+}
+
+/** Days the "posted within" facet counts, in the order the result has always listed them. */
+const DAY_OPTIONS = ['1', '7', '30'] as const;
+function postedWithin(age: number, days: string): boolean {
+  return age <= Number(days) * 86_400_000;
+}
+
+/**
+ * Memo of recent facet results, per catalog array, for searches without a "posted within" filter.
+ *
+ * Why: every /jobs view (plain, paged, sorted, filtered) counts facets over all ~5.5k listings,
+ * about 10 ms of CPU, while the Worker plan allows 10 ms per request. Most views repeat the same
+ * few filter sets. Without `days`, every filter predicate is independent of the clock (see
+ * compileFilters), so all counts except the "posted within" ones depend only on the listings and
+ * the filters and can be reused. The "posted within" counts are always recomputed for the
+ * request's own `now` from the remembered list of fully matching listings (cheap).
+ *
+ * Assumptions (hold for the server catalog, see catalog.ts): a catalog array and its listings are
+ * not changed after they are first counted; a new catalog is a new array. Callers that edit
+ * listings in place and count again with the same array would need to pass a new array.
+ * Results are deep copies, so a caller changing one can never alter another request's counts.
+ */
+const MEMO_SIZE = 32;
+const memo = new WeakMap<
+  CatalogJob[],
+  Map<string, { counts: FacetCounts; matching: CatalogJob[] }>
+>();
+
 export function facetCounts(
   jobs: CatalogJob[],
   filters: JobFilters,
   now = Date.now(),
 ): FacetCounts {
+  // With a "posted within" filter the match itself depends on `now`: no reuse.
+  if (filters.days) return countFacets(jobs, filters, now).counts;
+  // `sort` never changes counts; everything else in `filters` is part of the key.
+  const key = JSON.stringify({ ...filters, sort: '' });
+  let recent = memo.get(jobs);
+  if (!recent) memo.set(jobs, (recent = new Map()));
+  let entry = recent.get(key);
+  if (entry) {
+    // Mark as most recently used (Map keeps insertion order; the oldest key is evicted first).
+    recent.delete(key);
+  } else {
+    entry = countFacets(jobs, filters, now);
+    if (recent.size >= MEMO_SIZE) recent.delete(recent.keys().next().value!);
+  }
+  recent.set(key, entry);
+  const counts = structuredClone(entry.counts);
+  // Same rule as the loop in countFacets: listings matching every active filter, by age now.
+  counts.days = Object.fromEntries(DAY_OPTIONS.map((days) => [days, 0]));
+  for (const job of entry.matching) {
+    const age = now - postedTime(job);
+    if (age >= 0) for (const days of DAY_OPTIONS) if (postedWithin(age, days)) counts.days[days]++;
+  }
+  return counts;
+}
+
+/**
+ * One pass over every listing. Also returns the listings that match every active filter (the
+ * ones the "posted within" facet counts when `days` is not itself a filter), for facetCounts.
+ */
+function countFacets(
+  jobs: CatalogJob[],
+  filters: JobFilters,
+  now: number,
+): { counts: FacetCounts; matching: CatalogJob[] } {
+  const matching: CatalogJob[] = [];
   const predicates = compileFilters(filters, now);
   const active = DIMENSIONS.filter((dimension) => predicates[dimension]);
   const result: FacetCounts = {
@@ -102,7 +212,10 @@ export function facetCounts(
     }
     if (failures > 1) continue;
     const counts = (dimension: FilterDimension) => !failed || failed === dimension;
-    if (!failed) result.total++;
+    if (!failed) {
+      result.total++;
+      matching.push(job);
+    }
     if (counts('skill')) for (const skill of job.skills ?? []) bump(result.skill, skill);
     if (counts('role') && job.role) bump(result.role, job.role);
     if (counts('country')) {
@@ -112,10 +225,9 @@ export function facetCounts(
     if (counts('region')) {
       if (job.worldwide) result.regionWorldwide++;
       else {
-        const named = new Set((job.regions ?? []).flatMap(relatedRegions));
-        const via = new Set((job.countries ?? []).flatMap(regionsOfCountry));
+        const { named, viaCountries } = facetKeys(job);
         for (const slug of named) result.region[slug].named++;
-        for (const slug of via) if (!named.has(slug)) result.region[slug].viaCountries++;
+        for (const slug of viaCountries) result.region[slug].viaCountries++;
       }
     }
     if (counts('experience') && job.experience) bump(result.experience, job.experience);
@@ -124,15 +236,14 @@ export function facetCounts(
     if (counts('source')) bump(result.source, job.source);
     if (counts('salary') && job.salary) result.salary++;
     if (counts('days')) {
-      const age = now - Date.parse(job.posted_at);
+      const age = now - postedTime(job);
       if (age >= 0)
-        for (const days of ['1', '7', '30'])
-          if (age <= Number(days) * 86_400_000) result.days[days]++;
+        for (const days of DAY_OPTIONS) if (postedWithin(age, days)) result.days[days]++;
     }
     if (counts('timezone')) {
       if (!job.timezones?.length) result.timezoneUnstated++;
       else {
-        const key = job.timezones.join(',');
+        const key = facetKeys(job).timezoneKey;
         let options = fits.get(key);
         if (!options) {
           options = TIMEZONE_OFFSETS.filter((offset) => timezoneMatch(job, offset)).map(String);
@@ -142,5 +253,5 @@ export function facetCounts(
       }
     }
   }
-  return result;
+  return { counts: result, matching };
 }
