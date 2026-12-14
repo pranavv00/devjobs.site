@@ -290,7 +290,14 @@ Found a broken listing or a bug? [Open an issue](https://github.com/pranavv00/de
 
 ## License
 
-There's no license file in this repository yet, so default copyright applies. Ask the maintainer before reusing the code.
+The code is dual-licensed under either of these, at your choice:
+
+- [MIT License](LICENSE-MIT)
+- [Apache License, Version 2.0](LICENSE-APACHE)
+
+Both let you use, change and share the code, including commercially, as long as you keep the copyright notice. Apache 2.0 also includes an explicit patent grant. Unless you say otherwise, any contribution you submit is dual-licensed the same way, with no extra terms.
+
+These licenses cover this project's own code. Job listing data, such as `src/lib/jobs.json` and `src/lib/closed-jobs.json`, belongs to the original job boards and employers it comes from and is not covered by these licenses. Fonts are loaded at build time from Google Fonts and keep their own licenses.
 
 ---
 
