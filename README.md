@@ -5,358 +5,302 @@
 <h1 align="center">DevJobs</h1>
 
 <p align="center">
-  <strong>A fast, privacy-first remote developer job aggregator and application tracker.</strong>
+  <strong>A free, privacy-first index of remote developer jobs.</strong>
   <br />
-  Search 2,800+ roles from 8 established job boards — no sign-up required.
+  Listings from eight public job feeds and employers' own job boards, refreshed twice a day. No sign-up, nothing estimated, and you always apply at the source.
 </p>
 
 <p align="center">
-  <a href="https://www.devjobs.site">Live Site</a> · <a href="#features">Features</a> · <a href="#getting-started">Getting Started</a> · <a href="#architecture">Architecture</a> · <a href="#api-reference">API</a> · <a href="#deployment">Deployment</a>
+  <a href="https://www.devjobs.site">Live site</a> · <a href="#features">Features</a> · <a href="#how-it-works">How it works</a> · <a href="#getting-started">Getting started</a> · <a href="#public-api-and-feeds">API</a> · <a href="#deployment">Deployment</a> · <a href="#contributing">Contributing</a>
 </p>
 
 ---
 
+## What DevJobs is
+
+DevJobs collects remote engineering jobs from public RSS and JSON feeds (We Work Remotely, Remotive, Remote OK, Working Nomads, Jobicy, Himalayas, Arbeitnow and Arbeitnow UK) and from employers' own Greenhouse, Lever and Ashby job boards, cleans them up, and serves them as a fast, searchable site. A few rules run through the whole codebase:
+
+- **No accounts.** Saved jobs, statuses, skills and theme live in the visitor's browser (`localStorage`). No email is collected anywhere.
+- **Nothing invented.** Pay, location, time zone and job type come from the source. Pay is never converted between currencies or annualised, and every statistic states its sample size.
+- **Apply at the source.** DevJobs links to the original listing and never handles applications.
+- **Respect the boards.** Remotive and Himalayas restrict onward distribution, and the Greenhouse, Lever and Ashby APIs are meant for employers' own careers pages, so their listings are browsable on the site but left out of the API, RSS feeds and `JobPosting` markup.
+
 ## Features
 
-- **Unified search** — Query titles, companies, skills, and technologies across We Work Remotely, Remotive, Remote OK, Working Nomads, Jobicy, Himalayas, Arbeitnow, Arbeitnow UK, and employers' own Greenhouse, Lever and Ashby job boards.
-- **Smart filtering** — Filter by location, experience level, employment type, salary disclosure, source board, posting date, and sort order. All filters are URL-shareable and work without JavaScript.
-- **Server-side pagination** — The homepage serves 12 listings at a time; the full directory paginates on the server with bounded payloads (~7 KB vs. ~1.8 MB for the full snapshot).
-- **Application tracker** — Save jobs, set statuses (saved → applied → interviewing → offer), drag to reorder, and export your shortlist to CSV. Everything stays in your browser's local storage — no account needed.
-- **Skill matching** — Enter your tech stack and get a match percentage for every listing, powered by word-boundary matching that won't confuse "Java" with "JavaScript." Matching runs in the browser; listings are downloaded only once you add a skill.
-- **Related jobs** — Job detail pages suggest up to 3 related roles based on skill and role-term overlap, with deduplication and recency ranking.
-- **SEO-optimized** — Server-rendered pages, `JobPosting` structured data (with geographic eligibility), breadcrumbs, RSS feed, XML sitemap, Open Graph/Twitter cards, and category landing pages.
-- **Privacy-first analytics** — Vercel Web Analytics (on Vercel) with URL sanitization and opt-in engagement events, or Cloudflare Web Analytics (elsewhere) loaded only on URLs that cannot contain search text. Both honor Do Not Track and never transmit search text, saved skills, or destination URLs.
-- **Accessible** — Skip-to-content link, ARIA landmarks and labels, focus-visible styles, reduced-motion support, and automated axe accessibility testing.
-- **Automatic SEO** — Every page derives its metadata and structured data from the listing; an SEO audit gate checks each refresh before it ships (see [docs/SEO-AUTOPILOT.md](docs/SEO-AUTOPILOT.md)).
+### Search and filters (`/jobs`)
 
-## Tech Stack
+- Whole-word search across title, company, skills, role, tags and location.
+- Filters for **country** and **region** (17 regions, such as Europe, DACH, Latin America and APAC), with a "named only" switch to hide worldwide jobs.
+- **Time zone filter**: pick a UTC offset (or tap "Use my time zone") to see jobs within ±1 hour. Listings that state no time zone are included unless you tick "Only listings that state time zones".
+- Facets for **skill**, **role**, **seniority**, **job type**, **posted within** (24 hours, week, any time), **salary listed** and **source board**, each with live counts. Skills and roles come from a taxonomy of 68 technologies and 34 roles, and only values with matches are shown.
+- Sort by **newest**, **highest pay** (annual USD first; other currencies are not converted) or **company A–Z**.
+- 20 results per page, paginated on the server. Every filter lives in the URL, so searches are shareable and the form works without JavaScript. Active filters show as removable chips, and on mobile the filters open in a sheet.
+- **RSS alerts**: any filtered search can be followed in an RSS reader (25 newest matches) through "Get job alerts via RSS".
 
-| Layer             | Technology                                                                             |
-| ----------------- | -------------------------------------------------------------------------------------- |
-| **Framework**     | [Next.js 16](https://nextjs.org) (App Router, React 19, TypeScript 5.9)                |
-| **Styling**       | Vanilla CSS with custom properties, responsive design, `prefers-reduced-motion`        |
-| **Icons**         | [Lucide React](https://lucide.dev)                                                     |
-| **Data pipeline** | Python 3.12 scraper with 8 source adapters, atomic JSON writes                         |
-| **Testing**       | Node.js test runner, [Playwright](https://playwright.dev) (browser), Python `unittest` |
-| **CI/CD**         | GitHub Actions — quality checks on push/PR, scheduled scraping at 00:00/12:00 UTC      |
-| **Analytics**     | [Vercel Web Analytics](https://vercel.com/analytics) or Cloudflare Web Analytics       |
-| **Hosting**       | [Vercel](https://vercel.com) (primary), [Railway](https://railway.com) (supported)     |
+### Job pages (`/jobs/[slug]`)
 
-## Getting Started
+- Key facts (work from, salary, type, seniority, posted date), a "Where you can work from" block (countries, regions, time zones, the location as written) and the description from the source.
+- An "Apply on {source}" button (sticky on mobile) and a save toggle.
+- "About this listing": source, posted date, when it was last confirmed open, expiry, and other boards it's listed on. Older listings show a "check that the role is still open" notice.
+- Up to 3 similar roles, ranked by shared skills and role.
+- Cross-posted duplicates point to one primary copy. Old ID or title URLs redirect to the current slug.
+- **Closed listings** keep their URL for 30 days with a "This role has closed" page and similar open roles, then return 404.
 
-### Prerequisites
+### Browse pages
 
-- **Node.js** ≥ 22.12 (Node 22 LTS)
-- **Python** ≥ 3.12 (for the scraper only)
-- No API keys, database credentials, or environment variables required
+- **Home (`/`)**: quick search, a dozen featured jobs (one per company), links into every browse page, market numbers and a short note on how the index works. Old homepage search links (`/?q=react`) redirect to `/jobs`.
+- **`/remote-jobs`**: an index of landing pages by skill, role, seniority, job type, worldwide, country and region (for example `/remote-jobs/react`, `/remote-jobs/senior`, `/remote-jobs/in/germany`, `/remote-jobs/in/emea`).
+- Combination pages such as `/remote-jobs/python/senior` or `/remote-jobs/react/in/europe` when there are at least 8 jobs from 3 companies.
+- Each landing page shows a short answer, stats (open roles, companies, median pay with sample size), up to 25 listings, a facts table, related pages and an FAQ. Pages appear from 3 jobs, and from 10 jobs they're indexable and get their own RSS feed. Thresholds live in `src/shared/hub-config.ts`.
+- **`/companies`** and **`/companies/[slug]`**: who's hiring the most, an A–Z index, and a page per company with its open roles, the boards it posts on and recently closed roles.
+- **`/salaries`** and **`/salaries/[slug]`**: median pay, middle half and pay bands overall and per skill or role (by seniority and by country), built only from structured annual USD ranges.
+- **`/insights`**: market numbers: skills in demand, roles, where you can work from, pay bands, and listings by source and age, with a methodology section.
+- **`/about`**, **`/privacy`** and **`/terms`** explain the sources, how listings are maintained and what stays in your browser. The old category URLs under `/q/[keyword]` redirect to the browse pages.
 
-### Installation
+### Your tools (no account)
+
+- **Saved board (`/saved`)**: save any job and move it through Saved, Applied, Interviewing and Offer (status menu, or drag between columns on wide screens). Export to CSV. Stays in sync across tabs and holds up to 1,000 jobs.
+- **For you (`/matches`)**: enter up to 20 skills and get jobs ranked by match percentage. Matching runs in the browser, and a "% match" badge then shows on job rows and job pages across the site.
+- **Dark mode**: system, light or dark, applied before first paint.
+
+### For machines
+
+- Public JSON API at `/api/jobs`, with an OpenAPI 3.1 description at `/api/openapi.json`.
+- RSS 2.0 feeds: `/feed.xml` (100 newest), one per indexable landing page under `/feeds/remote-jobs/...`, and per-search feeds from `/api/alerts`.
+- `/sitemap.xml` (an index of page, company and job sitemaps), `/robots.txt` with named groups for AI crawlers and content signals, and `/llms.txt` with key facts and links.
+- Structured data: `Organization` and `WebSite` everywhere, `CollectionPage`, `ItemList` and `BreadcrumbList` on listing pages, and `JobPosting` on eligible job pages. Filtered searches, personal pages and closed listings are `noindex`.
+- `/api/status` reports the deployed commit, build time, snapshot time and active job count.
+
+### Quality and privacy
+
+- Accessibility: skip link, landmarks and labels, visible focus, reduced-motion support, and axe checks in both themes in the browser tests.
+- Analytics are optional and privacy-first: Cloudflare Web Analytics or Vercel Web Analytics, both honouring Do Not Track and never sending search text, saved skills or destination URLs.
+- Security headers on every page and API response (nosniff, frame denial, referrer and permissions policies, a minimal CSP).
+
+## How it works
+
+```
+ 8 public feeds (RSS / JSON)
+          │  twice a day, GitHub Actions (scrape.yml), after the Python tests pass
+          ▼
+ Python scraper (agent/)  ── validate, clean, dedupe, close stale listings, polite link checks
+          │
+          ▼
+ src/lib/jobs.json · src/lib/closed-jobs.json · agent/state/
+          │  gates: listing quality → next build → SEO audit
+          ▼
+ commit to main ──► Cloudflare Workers Builds deploys ──► seo-notify.yml pings IndexNow (and Google, if set up)
+          │
+          └─► closed listings are archived to the `job-archive` branch
+```
+
+- **The snapshot is the database.** `src/lib/jobs.json` (about 45 MB) is committed. `npm run data` (`scripts/build-job-data.ts`) runs before `dev`, `build`, `typecheck` and `test` and turns it into a small bundled index, 25-job detail chunks and closed-listing shards in `src/generated/` (git-ignored). Pages read details on demand, which keeps the Cloudflare Worker under its size limit.
+- **Listing lifecycle.** Listings close 30 days after they were posted or updated, when their expiry date passes, or when the source shows they're gone: two "gone" link checks on different runs, or, for complete feeds (We Work Remotely, Greenhouse, Lever and Ashby), two healthy runs without them. Link checks are off for Himalayas and Working Nomads. If a run would remove 10 or more listings and over a quarter of what's open, those removals are held back; age and expiry closures always apply. Settings are in `agent/lifecycle_policy.json`, and the full rules in [docs/SCRAPER.md](docs/SCRAPER.md).
+- **Enrichment at build time.** Modules in `src/shared/` detect skills and role (`taxonomy.ts`), countries, regions and worldwide eligibility (`locations.ts`, `regions.ts`), seniority and a quality score (`signals.ts`), and cross-board duplicates (`duplicates.ts`). The quality score orders listings; it never hides them.
+- **Freshness.** Pages trust the snapshot for 36 hours. `freshness.yml` checks the live site every 6 hours and fails if the catalog is older than that.
+
+## Project structure
+
+```
+devjobs.site/
+├── src/
+│   ├── app/                 # Next.js App Router: pages, API routes, feeds, sitemaps, robots, llms.txt
+│   ├── components/          # UI by area: directory, jobs, hubs, home, content, matches, saved, site, ui
+│   ├── shared/              # Framework-neutral logic: filtering, enrichment, hubs, SEO, storage, analytics
+│   └── lib/                 # jobs.json and closed-jobs.json snapshots, page metadata helpers
+├── agent/                   # Python scraper, lifecycle, link checker, archive (+ tests/, state/)
+├── scripts/                 # Data build, build target picker, Cloudflare staging, checks
+│   └── seo/                 # SEO audit gate and search-engine notifier
+├── tests/                   # node:test unit tests (*.test.ts) and Playwright specs (browser/)
+├── cloudflare/              # Custom OpenNext incremental cache
+├── docs/                    # Design system, scraper, SEO, release checks, audits
+├── reports/                 # Market research
+├── public/                  # Icons, social image, IndexNow key file
+└── .github/workflows/       # CI, scraping, freshness, SEO notify
+```
+
+## Getting started
+
+**You need** Node.js 22.12 or newer and, for the scraper only, Python 3.12. No API keys or environment variables are needed to run the site locally.
 
 ```sh
 git clone https://github.com/pranavv00/devjobs.site.git
 cd devjobs.site
 npm ci
+npm run dev          # http://localhost:3000 (builds src/generated/ first)
 ```
 
-### Development
+Job data comes from the checked-in snapshot, so you don't need to scrape to develop. To refresh it yourself, see [Python scraper](#python-scraper).
+
+> This project uses Next.js 16, which has breaking changes from older versions. Read [AGENTS.md](AGENTS.md) before changing framework code.
+
+### Scripts
+
+| Command                                            | What it does                                                          |
+| -------------------------------------------------- | --------------------------------------------------------------------- |
+| `npm run dev`                                      | Dev server                                                            |
+| `npm run check`                                    | ESLint (zero warnings) + TypeScript + unit tests                      |
+| `npm run lint` / `typecheck` / `test`              | Each of the above on its own                                          |
+| `npm run format` / `format:check`                  | Prettier                                                              |
+| `npm run build`                                    | Production build (picks Next.js or Cloudflare via `scripts/build.ts`) |
+| `npm run start`                                    | Serve the production build                                            |
+| `npm run test:browser`                             | Playwright tests (run `npm run build` first)                          |
+| `npm run check:python`                             | Python scraper tests                                                  |
+| `npm run seo:audit`                                | SEO audit of a built site (`--full`, `--strict`, `--base-url <url>`)  |
+| `npm run seo:notify -- --dry-run`                  | Show what would be sent to IndexNow / Google                          |
+| `npm run data`                                     | Rebuild `src/generated/` from the snapshot (`-- --force` to force)    |
+| `npm run build:cloudflare`                         | OpenNext Cloudflare build, asset staging and Worker size check        |
+| `npm run preview:cloudflare` / `deploy:cloudflare` | Run in local `workerd` / deploy with Wrangler                         |
+| `node --import tsx scripts/listing-quality.ts`     | Per-source data quality report (fails on invalid records)             |
+| `node scripts/check-freshness.mjs [url]`           | The live freshness check that `freshness.yml` runs                    |
+
+## Testing and CI
+
+| Suite            | Where                     | Covers                                                                                                         |
+| ---------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Unit (node:test) | `tests/*.test.ts`         | Filtering and query parsing, enrichment, locations, hubs, catalog, codec, lifecycle, SEO, notifier, Cloudflare |
+| Browser          | `tests/browser/*.spec.ts` | Search, filters, saves, cross-tab sync, CSV, hubs, closed jobs, no-JS, mobile widths, axe in light and dark    |
+| Python           | `agent/tests/`            | Every source adapter, pagination, retries, lifecycle and link checks                                           |
+| SEO audit        | `scripts/seo/`            | Page basics, canonicals, `JobPosting` validity, sitemaps, robots.txt, feeds, OpenAPI                           |
 
 ```sh
-npm run dev          # Start dev server at http://localhost:3000
+npx playwright install chromium   # once
+npm run build && npm run test:browser
+pip install -r agent/requirements.txt && npm run check:python
 ```
 
-Job data comes from the checked-in snapshot (`src/lib/jobs.json`) — no live API calls from the browser.
+GitHub Actions workflows (`.github/workflows/`), each also runnable by hand:
 
-### Quality Checks
+| Workflow         | When                                       | What                                                                                                               |
+| ---------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `main.yml`       | Every PR and push to `main`                | Format, lint, typecheck, unit tests, build (must not change tracked files), SEO audit, browser tests, Python tests |
+| `scrape.yml`     | 00:00 and 12:00 UTC                        | Python tests, scrape, listing-quality gate, build + SEO audit gate, archive closed listings, commit snapshot       |
+| `freshness.yml`  | Every 6 hours                              | Fails if the live catalog or API is empty, or the catalog is over 36 hours old                                     |
+| `seo-notify.yml` | After each refresh and code push to `main` | Waits for the deploy, diffs the live sitemap and notifies IndexNow (and the Google Indexing API if configured)     |
 
-```sh
-npm run check        # ESLint (zero warnings) + TypeScript (strict) + unit tests
-npm run lint         # ESLint only
-npm run typecheck    # TypeScript only
-npm test             # Unit tests (node:test)
-npm run build        # Optimized production build
-npm run seo:audit    # SEO gate: starts the build on port 3220 and audits it (exit 1 on errors)
-npm run format:check # Prettier formatting verification
-npm run format       # Apply Prettier
-```
+## Python scraper
 
-SEO commands (see [docs/SEO-AUTOPILOT.md](docs/SEO-AUTOPILOT.md)):
-
-```sh
-npm run seo:audit -- --full                 # check every job page, not a sample
-npm run seo:audit -- --base-url <url>       # audit an already running server
-npm run seo:audit -- --strict               # warnings fail too
-npm run seo:notify -- --dry-run --no-wait   # what would be sent to IndexNow / Google
-```
-
-### Browser Tests
-
-```sh
-npx playwright install chromium
-npm run test:browser
-```
-
-Covers search/history, combined filters, saves, cross-tab sync, statuses, CSV export, storage failures, mobile flows, accessibility (axe), and metadata endpoints.
-
-### Python Scraper Tests
+Uses only public feeds: no paid APIs, logins or browser automation. It keeps only remote developer roles, writes the snapshot atomically, and keeps the old snapshot if every source fails.
 
 ```sh
 pip install -r agent/requirements.txt
-npm run check:python   # 33 unit tests — all source adapters, pagination, retries, safety
+python -m agent.main --test                      # fetch and validate, write nothing
+python -m agent.main                             # update jobs.json, closed-jobs.json and agent/state/
+python -m agent.main --list-sources              # show configured sources
+python -m agent.main --source Jobicy --test      # one source
+python -m agent.main --report scrape-report.json # source health report
+python -m agent.main --offline --test            # age/expiry closures only, no network, no writes
 ```
 
-## Architecture
+A full run also checks up to 250 listing pages on the boards. Link checks respect `robots.txt`, back off from hosts that refuse, and never close a listing on an unclear answer (turn them off with `--no-link-checks`). Source endpoints, field rules and the lifecycle are documented in [docs/SCRAPER.md](docs/SCRAPER.md).
 
-```
-devjobs.site/
-├── src/
-│   ├── app/                      # Next.js App Router
-│   │   ├── page.tsx              # Homepage — hero, search, 12 featured jobs
-│   │   ├── jobs/
-│   │   │   ├── page.tsx          # Directory — server-filtered, paginated
-│   │   │   └── [slug]/page.tsx   # Job detail — ISR, structured data, related jobs
-│   │   ├── q/[keyword]/page.tsx  # Category landing pages (React, Python, etc.)
-│   │   ├── matches/page.tsx      # Skill matching (client-side; data from matches/jobs.json)
-│   │   ├── saved/page.tsx        # Application tracker board
-│   │   ├── api/jobs/route.ts     # Public REST API (parameters in api/jobs/parameters.ts)
-│   │   ├── api/openapi.json/     # OpenAPI 3.1 description of the API
-│   │   ├── feed.xml/route.ts     # RSS 2.0 feed
-│   │   ├── sitemap.ts            # Dynamic XML sitemap
-│   │   ├── robots.txt/route.ts   # robots.txt (AI crawler groups, content signals)
-│   │   └── components/           # Page-specific client components
-│   ├── shared/                   # Framework-neutral React components & logic
-│   │   ├── jobs.ts               # Types, filtering, matching, slug generation
-│   │   ├── data.ts               # Normalization, validation, job database
-│   │   ├── storage.ts            # localStorage with migration & cross-tab sync
-│   │   ├── seo.ts                # Structured data, RSS, metadata, categories
-│   │   ├── sources.ts            # Source registry & syndication rules
-│   │   ├── pagination.ts         # Bounded server pagination
-│   │   ├── related-jobs.ts       # Skill/role relevance ranking
-│   │   ├── analytics.ts          # Privacy-first event tracking
-│   │   └── *.tsx                 # Shared UI components
-│   └── lib/
-│       └── jobs.json             # Bundled job snapshot (~2,885 listings)
-├── agent/                        # Python data pipeline
-│   ├── main.py                   # CLI entry point
-│   ├── scraper.py                # 8 source adapters with pagination
-│   ├── normalize.py              # Validation, sanitization, deduplication
-│   ├── config.py                 # Source configuration
-│   ├── http.py                   # HTTP client with retries & rate limiting
-│   └── tests/                    # 33 contract-based unit tests
-├── tests/
-│   ├── jobs.test.ts              # 21 data/normalization regression tests
-│   ├── seo.test.ts               # Structured data, metadata, robots.txt, OpenAPI
-│   ├── seo-audit.test.ts         # SEO audit checkers and an end-to-end fixture site
-│   └── browser/                  # Playwright E2E browser tests (app.spec.ts, seo.spec.ts)
-├── .github/workflows/
-│   ├── main.yml                  # CI: format, lint, typecheck, test, build, SEO audit, browser
-│   ├── scrape.yml                # Scheduled: scrape → build → SEO audit → commit → push
-│   └── seo-notify.yml            # After deploys: IndexNow / Google notifications
-├── docs/                         # Audit reports, scraper guide
-└── scripts/seo/                  # SEO audit gate (audit*.ts) and search-engine notifier
-```
-
-### Data Flow
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    8 Job Board APIs                          │
-│  WWR · Remotive · RemoteOK · WorkingNomads · Jobicy         │
-│  Himalayas · Arbeitnow · Arbeitnow UK                       │
-└────────────────────────┬────────────────────────────────────┘
-                         │ RSS / JSON (twice daily via GitHub Actions)
-                         ▼
-              ┌─────────────────────┐
-              │   Python Scraper    │
-              │  Validate, sanitize │
-              │  deduplicate, merge │
-              └──────────┬──────────┘
-                         │ Atomic write
-                         ▼
-              ┌─────────────────────┐
-              │  src/lib/jobs.json  │
-              │   ~2,885 listings   │
-              └──────────┬──────────┘
-                         │ git commit + push
-                         ▼
-              ┌─────────────────────┐
-              │  Vercel / Railway   │
-              │  Production build   │
-              │  ISR revalidation   │
-              └──────────┬──────────┘
-                         │
-           ┌─────────────┼─────────────┐
-           ▼             ▼             ▼
-       Homepage       /jobs API     RSS Feed
-     (12 listings)   (paginated)   (100 items)
-```
-
-### Key Design Decisions
-
-- **No database** — The job snapshot is a committed JSON file. Builds are reproducible, and the scraper's atomic writes guarantee consistency.
-- **Server-first rendering** — Filtering, pagination, and search run on the server. The homepage GET form works without JavaScript.
-- **Source-truthful data** — Salary, location, and employment type come from source API fields, never guessed. `JobPosting` markup requires verified geographic eligibility.
-- **Syndication rules** — Remotive and Himalayas listings are excluded from the public API, RSS, and structured data per their distribution policies. They remain fully browsable on the website.
-- **Local-only persistence** — Saved jobs, statuses, and skills use `localStorage` with validation, migration, and cross-tab synchronization. No user data leaves the browser.
-
-## API Reference
+## Public API and feeds
 
 ### `GET /api/jobs`
 
-Returns paginated, filtered job listings (excludes sources with syndication restrictions).
-
 ```
-GET /api/jobs?q=React&location=US&salary=1&experience=senior&page=1&limit=24
+GET /api/jobs?q=react&country=DE&salary=1&experience=senior&page=1&limit=24
 ```
 
-**Parameters:**
+| Param        | Values                                                                                    |
+| ------------ | ----------------------------------------------------------------------------------------- |
+| `q`          | Search words, all must match (max 150 chars)                                              |
+| `skill`      | Technology slug, for example `react` or `python`                                          |
+| `role`       | Role slug, for example `frontend` or `devops`                                             |
+| `country`    | ISO-2 code such as `DE`; includes worldwide jobs unless `strict=1`                        |
+| `region`     | Region slug such as `europe`, `dach` or `apac`; includes worldwide jobs unless `strict=1` |
+| `strict`     | `1` to drop worldwide jobs from a country or region filter                                |
+| `tz`         | UTC offset in hours, such as `5.5`; matches within ±1 hour                                |
+| `tz_only`    | `1` to drop listings that state no time zone                                              |
+| `location`   | Whole-phrase match on the location text                                                   |
+| `experience` | `intern`, `junior`, `mid`, `senior`, `lead`                                               |
+| `type`       | `FULL_TIME`, `PART_TIME`, `CONTRACTOR`, `INTERN`, `TEMPORARY`, `VOLUNTEER`, `OTHER`       |
+| `days`       | `1`, `7`, `30`                                                                            |
+| `salary`     | `1` for listings that state pay                                                           |
+| `source`     | Internal board name, such as `WeWorkRemotely` or `Jobicy`                                 |
+| `sort`       | `newest` (default), `salary`, `company`                                                   |
+| `page`       | Default 1                                                                                 |
+| `limit`      | Default 24, max 100                                                                       |
 
-| Param        | Description                                      |
-| ------------ | ------------------------------------------------ |
-| `q`          | Search query (titles, companies, skills)         |
-| `location`   | Country/region text filter                       |
-| `experience` | `junior`, `mid`, `senior`, `lead`, `intern`      |
-| `type`       | `FULL_TIME`, `PART_TIME`, `CONTRACTOR`, `INTERN` |
-| `days`       | Max age in days (`7`, `14`, `30`)                |
-| `salary`     | `1` to show only jobs with disclosed salary      |
-| `source`     | Filter by source board name                      |
-| `sort`       | `company` for A–Z; default is newest first       |
-| `page`       | Page number (default: 1)                         |
-| `limit`      | Results per page (default: 24, max: 100)         |
+Malformed values are ignored. Unknown skill, role or source values match nothing, and unknown places match only worldwide jobs. The response is `{ "jobs": [...], "total", "page", "limit" }`, cached for 5 minutes. There's no API key or rate limit, so please be gentle.
 
-**Response:**
+Remotive, Himalayas, Greenhouse, Lever and Ashby listings are excluded. Only Himalayas listings state time zones today, so in the API `tz` has no effect and `tz_only=1` returns nothing. Unlike the feeds, the API also returns cross-posted duplicates and non-engineering listings. Attribution terms are in the OpenAPI document: name the source, link the original listing and send applicants there.
 
-```json
-{
-  "jobs": [{ "id": "...", "title": "...", "company": "...", ... }],
-  "total": 1234,
-  "page": 1,
-  "limit": 24
-}
-```
+### Feeds
 
-### RSS Feed
+- `/feed.xml`: the 100 newest listings.
+- `/feeds/remote-jobs/{skill|role|level|type}.xml`, `/feeds/remote-jobs/in/{place}.xml` and `/feeds/remote-jobs/worldwide.xml`: the 50 newest per landing page.
+- `/api/alerts?<same filters as /api/jobs>`: the 25 newest matches for a search.
 
-```
-GET /feed.xml
-```
-
-The 100 most recent syndicatable listings in RSS 2.0 format.
-
-## Python Scraper
-
-The data pipeline aggregates listings from 8 source APIs using public RSS and JSON endpoints — no paid APIs, logins, or browser automation.
-
-```sh
-python -m agent.main --test                    # Dry run: fetch & validate, no write
-python -m agent.main                           # Update src/lib/jobs.json
-python -m agent.main --list-sources            # Show configured sources
-python -m agent.main --source Jobicy --test    # Test a single source
-python -m agent.main --report scrape-report.json  # Generate health report
-```
-
-**Reliability features:**
-
-- Connection reuse with ≥1.1s inter-request pacing per host
-- Bounded pagination (default 10 pages, configurable up to 50)
-- Transient retry with `Retry-After` support (max 2 retries, 30s cap)
-- Response size limit (20 MiB decompressed)
-- Per-source isolation — one source failure doesn't affect others
-- Atomic snapshot writes — the old file is preserved until the new one is complete
-- Complete failure protection — the previous snapshot survives when all sources fail
-
-See [docs/SCRAPER.md](docs/SCRAPER.md) for source endpoints, field semantics, and policy details.
-
-## Search & Discovery
-
-### SEO
-
-- Unique `<title>`, `<meta description>`, and canonical URLs per page
-- `JobPosting` structured data for eligible listings with verified country data
-- `CollectionPage` + `ItemList` schema on directory and category pages
-- `BreadcrumbList` schema on job detail pages
-- Dynamic XML sitemap excluding personal, archived, and empty-category pages
-- RSS 2.0 feed with proper XML escaping
-- Open Graph and Twitter Card metadata with social images
-- `noindex` on filtered results, saved jobs, and skill matching pages
-- Legacy slug/ID redirects via `permanentRedirect`
-- Homepage query parameter redirects (`/?q=React` → `/jobs?q=React`)
-
-### Category Pages
-
-8 pre-rendered technology/role landing pages: React, Python, Frontend, Backend, Node.js, React Native, Data Analyst, and Technical Lead.
+All feeds are RSS 2.0 and skip sources that don't allow redistribution.
 
 ## Deployment
 
-### Vercel (Primary)
-
-The root `vercel.json` configures Next.js. Set Node.js to version 22.
-
-```sh
-npm ci && npm run build
-```
-
-### Railway
-
-Uses `npm run start` with `/` as the health check endpoint. See `railway.json`.
-
-### Cloudflare Workers
-
-Built with the [OpenNext Cloudflare adapter](https://opennext.js.org/cloudflare) (`wrangler.jsonc`, `open-next.config.ts`). In **Workers & Pages → devjobs-site → Settings → Build**:
+Production runs on **Cloudflare Workers** through the [OpenNext adapter](https://opennext.js.org/cloudflare), and Workers Builds deploys every push to `main` (`wrangler.jsonc`, `open-next.config.ts`, `cloudflare/incremental-cache.ts`). In **Workers & Pages → devjobs-site → Settings → Build**:
 
 | Setting        | Value                      |
 | -------------- | -------------------------- |
 | Build command  | `npm run build:cloudflare` |
 | Deploy command | `npx wrangler deploy`      |
 
-Locally: `npm run preview:cloudflare` (runs in `workerd`) or `npm run deploy:cloudflare`.
+`npm run build` detects Workers Builds and runs the Cloudflare build there, and a plain `next build` elsewhere. `DEVJOBS_TARGET=next|cloudflare` forces one. The Cloudflare build prerenders job, company and landing pages and stages detail chunks under `cdn-cgi/`, which only the Worker's `ASSETS` binding can read.
 
-**Analytics:** Vercel Web Analytics only works on Vercel. Create a site under **Analytics & Logs → Web Analytics** in Cloudflare, then add its token as the build variable `NEXT_PUBLIC_CF_WEB_ANALYTICS_TOKEN` (**Settings → Build → Variables and secrets**). Don't also turn on Cloudflare's automatic beacon injection: it would double-count and bypass the search-text safeguards.
+`vercel.json` (Vercel) and `railway.json` (Railway: `npm run start`, health check `/`) are kept for other hosts. On Node hosts only the first 24 job pages are prerendered unless `DEVJOBS_PRERENDER=all`; the rest render on demand.
 
-**Why the job data is split:** `src/lib/jobs.json` is ~45 MB, mostly descriptions, which is far over the Worker size limit (3 MB free / 10 MB paid, gzipped). `npm run data` (run automatically before `dev`, `build`, `typecheck`, and `test`) writes a ~4 MB listing index that is bundled, plus 25-job detail chunks that only the job page and RSS feed read on demand. Node hosts read chunks from disk; on Cloudflare they are staged under `cdn-cgi/`, which only the Worker's `ASSETS` binding can read. The Cloudflare build prerenders the live listing URLs, closed listings still in their grace period, and all company and remote-job landing pages. OpenNext can serve their HTML and React navigation responses from Workers Static Assets. Pages share the catalog’s 36-hour freshness window. If refreshes stop, time-sensitive pages render against the current clock and use Cloudflare’s per-deployment, regional Cache API. ID and title redirects can use the same writable cache.
+Release checks and what to do when freshness fails: [docs/PRODUCTION-READINESS.md](docs/PRODUCTION-READINESS.md). One-time search engine and Cloudflare setup: [docs/SEO-AUTOPILOT.md](docs/SEO-AUTOPILOT.md).
 
-### Environment Variables
+### Environment variables
 
-| Variable                                  | Required | Description                                                                                                                      |
-| ----------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_ENABLE_ENGAGEMENT_ANALYTICS` | No       | Set to `true` to enable custom interaction events (requires Vercel plan with custom events). Default: `false`                    |
-| `NEXT_PUBLIC_CF_WEB_ANALYTICS_TOKEN`      | No       | Cloudflare Web Analytics site token. When set, replaces Vercel Web Analytics. Build-time variable.                               |
-| `GOOGLE_SITE_VERIFICATION`                | No       | Search Console HTML-tag token. Emitted only when set. Build-time variable.                                                       |
-| `BING_SITE_VERIFICATION`                  | No       | Bing Webmaster Tools `msvalidate.01` token. Emitted only when set. Build-time variable.                                          |
-| `CANONICAL_HOST_REDIRECT`                 | No       | `1` redirects `devjobs.site` to `www`. Leave unset until the `www` DNS record works, or the site goes down. Build-time variable. |
+All optional, and read at build time unless noted. Local defaults are in [.env.example](.env.example); notifier settings are in [docs/SEO-AUTOPILOT.md](docs/SEO-AUTOPILOT.md).
 
-### Post-Deployment Checklist
+| Variable                                  | What it does                                                                                                                                  |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_CF_WEB_ANALYTICS_TOKEN`      | Cloudflare Web Analytics token. Replaces Vercel Web Analytics. Don't also turn on Cloudflare's automatic beacon.                              |
+| `NEXT_PUBLIC_ENABLE_ENGAGEMENT_ANALYTICS` | `true` sends custom events (search, filter, save, apply) through Vercel. Needs a plan with custom events.                                     |
+| `GOOGLE_SITE_VERIFICATION`                | Search Console HTML-tag token                                                                                                                 |
+| `BING_SITE_VERIFICATION`                  | Bing Webmaster Tools `msvalidate.01` token                                                                                                    |
+| `CANONICAL_HOST_REDIRECT`                 | `1` redirects `devjobs.site` to `www`. Leave unset until the `www` DNS record works, or the site goes down.                                   |
+| `DEVJOBS_TARGET`                          | `next` or `cloudflare` to force a build target                                                                                                |
+| `DEVJOBS_PRERENDER`                       | `all` prerenders every job page on Node hosts (the Cloudflare build sets it)                                                                  |
+| `GOOGLE_INDEXING_SERVICE_ACCOUNT`         | GitHub secret for `seo-notify.yml` that turns on the Google Indexing API (repository variable `GOOGLE_INDEXING_DAILY_BUDGET` sets the budget) |
+| `DEVJOBS_LINK_CHECKS`                     | Scraper, at run time: `0` turns off link checks                                                                                               |
 
-- [ ] Verify external source links resolve correctly
-- [ ] Test rich results with [Google's Rich Results Test](https://search.google.com/test/rich-results)
-- [ ] Confirm social cards render on Twitter/LinkedIn/Slack
-- [ ] Test mobile search and filter interactions
-- [ ] Complete the one-time setup in [docs/SEO-AUTOPILOT.md](docs/SEO-AUTOPILOT.md) (verification, sitemap submission, Cloudflare)
-- [ ] Confirm the scheduled scraper workflow is enabled
-- [ ] Monitor build failures from scraper commits
+## Docs
 
-## Testing Summary
+| Doc                                                                                                        | Read it for                                                         |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| [AGENTS.md](AGENTS.md)                                                                                     | Notes on this Next.js version, for people and coding agents         |
+| [docs/DESIGN.md](docs/DESIGN.md)                                                                           | Design system: principles, tokens, components, landing page anatomy |
+| [docs/SCRAPER.md](docs/SCRAPER.md)                                                                         | Sources, data quality, listing lifecycle, archive                   |
+| [docs/SEO-AUTOPILOT.md](docs/SEO-AUTOPILOT.md)                                                             | SEO gate, adding a technology or role, search-engine notifications  |
+| [docs/PRODUCTION-READINESS.md](docs/PRODUCTION-READINESS.md)                                               | Release checks and product decisions                                |
+| [docs/PRODUCTION_AUDIT.md](docs/PRODUCTION_AUDIT.md), [docs/devjobs.site-audit/](docs/devjobs.site-audit/) | Earlier audits (historical)                                         |
+| [reports/](reports/)                                                                                       | Market research                                                     |
 
-| Suite                  | Count     | Coverage                                                                                           |
-| ---------------------- | --------- | -------------------------------------------------------------------------------------------------- |
-| **Node.js regression** | 21 tests  | Normalization, filtering, matching, pagination, RSS, schema, storage, CSV, redistribution rules    |
-| **Python scraper**     | 33 tests  | All 8 source adapters, pagination, retries, gzip, salary parsing, HTML safety, merge behavior      |
-| **Playwright browser** | ~15 specs | Search/history, saves, cross-tab sync, statuses, CSV export, mobile flows, accessibility, metadata |
-| **SEO audit gate**     | 1 command | Sitemap pages, JobPosting validity, sitemap hygiene, link crawl, robots.txt, feeds, OpenAPI        |
+Run `npm run dev` and open `/styleguide` to see the UI components (dev only; it returns 404 in production).
 
 ## Contributing
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/your-feature`)
-3. Run `npm run check` and `npm run check:python` before committing
-4. Ensure `npm run build && npm run seo:audit` passes
-5. Open a Pull Request
+1. Create a branch from `main`. Never push to `main` directly.
+2. Make the change, with comments where the next engineer would need them.
+3. Run `npm run format:check`, `npm run check` and, for data or scraper changes, `npm run check:python`. For page changes, also run `npm run build && npm run seo:audit` and `npm run test:browser`.
+4. Open a pull request that says what changed, why, how you verified it and how to roll it back, with a before/after (screenshots for UI, numbers or behaviour otherwise).
+
+Found a broken listing or a bug? [Open an issue](https://github.com/pranavv00/devjobs.site/issues).
 
 ## License
 
-This project is open source. See the repository for license details.
+The code is dual-licensed under either of these, at your choice:
+
+- [MIT License](LICENSE-MIT)
+- [Apache License, Version 2.0](LICENSE-APACHE)
+
+Both let you use, change and share the code, including commercially, as long as you keep the copyright notice. Apache 2.0 also includes an explicit patent grant. Unless you say otherwise, any contribution you submit is dual-licensed the same way, with no extra terms.
+
+These licenses cover this project's own code. Job listing data, such as `src/lib/jobs.json` and `src/lib/closed-jobs.json`, belongs to the original job boards and employers it comes from and is not covered by these licenses. Fonts are loaded at build time from Google Fonts and keep their own licenses.
 
 ---
 
 <p align="center">
-  Built with Next.js, React, and Python · <a href="https://www.devjobs.site">devjobs.site</a>
+  Built with Next.js, React and Python · <a href="https://www.devjobs.site">devjobs.site</a>
 </p>

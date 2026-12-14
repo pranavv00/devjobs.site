@@ -4,12 +4,15 @@ The standard library's parser ignores wildcards, which every source we check use
 group naming our product token wins over `*`; within a group the longest matching path wins and
 `Allow` beats `Disallow` on a tie. An unreachable robots.txt is handled by the caller.
 """
+# Used only by linkcheck.py for listing pages. Feed requests (http.py) do not consult robots.txt.
 import re
 from urllib.parse import urlsplit
 
 PRODUCT_TOKEN = "devjobs"
 
 
+# Rules match from the start of path plus query; `*` is any run of characters and a trailing `$`
+# anchors the end.
 def _pattern(path):
     anchored = path.endswith("$")
     body = re.escape(path[:-1] if anchored else path).replace(r"\*", ".*")
@@ -17,6 +20,7 @@ def _pattern(path):
 
 
 class Robots:
+    # allow_all / deny_all are set by linkcheck for a missing or unreachable robots.txt.
     def __init__(self, groups=None, crawl_delay=None, allow_all=False, deny_all=False):
         self.rules = groups or []
         self.crawl_delay = crawl_delay
@@ -25,6 +29,8 @@ class Robots:
 
     @classmethod
     def parse(cls, text, agent=PRODUCT_TOKEN):
+        # A group is one or more consecutive User-agent lines followed by its rules. A User-agent line
+        # after a rule starts a new group.
         groups, current, members_open = [], None, False
         for raw in text.splitlines():
             line = raw.split("#", 1)[0].strip()
@@ -47,6 +53,9 @@ class Robots:
                         pass
                 elif value or field == "allow":
                     current["rules"].append((field == "allow", value))
+        # A group applies when one of its names is a substring of `agent`, so "dev" matches "devjobs" but
+        # "devjobs/2.0" does not. Without such a group, the `*` groups apply. Rules of all applying groups
+        # are combined and the largest Crawl-delay wins. Empty Allow/Disallow values are ignored.
         agent = agent.lower()
         chosen = [g for g in groups if any(a != "*" and a in agent for a in g["agents"])]
         if not chosen:
@@ -68,4 +77,5 @@ class Robots:
                 length = len(path)
                 if best is None or length > best[0] or (length == best[0] and allow):
                     best = (length, allow)
+        # No matching rule means allowed.
         return True if best is None else best[1]

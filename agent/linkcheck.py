@@ -14,6 +14,10 @@ robots.txt means no checks on that host this run); at most one request per
 request budget and wall-clock cap; hosts that refuse repeatedly are left alone for
 ``HOST_BACKOFF_HOURS`` (persisted between runs). Redirects are never followed blindly.
 """
+# Called from lifecycle.run_lifecycle (step 3). This module only requests and classifies; strike
+# counting and closing live in lifecycle.py. Listing pages are requested as streams and their
+# bodies are never read: status and headers decide. A LinkChecker is built fresh for each run;
+# only hosts_state (the back-offs) carries over, through agent/state/lifecycle.json.
 import logging
 import time
 from collections import Counter, defaultdict, deque
@@ -28,10 +32,11 @@ from agent.robots import Robots
 
 logger = logging.getLogger(__name__)
 
-REFUSALS = {403, 429, 503}
+REFUSALS = {403, 429, 503}  # answers that count toward backing off a host
 MAX_REDIRECT_HOPS = 2
 
 
+# www.example.com and example.com count as the same site when judging redirects.
 def _bare(host):
     host = (host or "").lower()
     return host[4:] if host.startswith("www.") else host
@@ -80,12 +85,15 @@ class LinkChecker:
         except ValueError:
             return False
 
+    # Waits the longer of backoff_hours and Retry-After. hosts_state is persisted by main.py.
     def _back_off(self, host, reason, seconds=0):
         until = self.now + timedelta(seconds=max(seconds, self.backoff_hours * 3600))
         self.hosts_state[host] = {"backoff_until": until.isoformat(), "reason": reason}
         self.stopped_hosts[host] = f"backed off until {until.isoformat()} ({reason})"
         logger.warning("Link checks: backing off %s until %s (%s)", host, until.isoformat(), reason)
 
+    # One 429 backs off at once; 403/503 or a Cloudflare challenge only after refusal_limit in a row.
+    # _classify resets the count on any other HTTP answer.
     def _refused(self, host, status, retry_after):
         self.refusals[host] += 1
         if status == 429:
@@ -104,11 +112,13 @@ class LinkChecker:
         self._wait_for(host)
         start = self.clock()
         robots = self.robots.get(host)
+        # Reserve the host's next slot: the longer of interval and Crawl-delay (capped at 60 s).
         delay = robots.crawl_delay if robots and robots.crawl_delay else 0
         self.next_slot[host] = start + max(self.interval, min(delay, 60))
         self.requests += 1
         self.request_log.append((host, start))
         try:
+            # Leaving the stream unread means the page body is never downloaded.
             with client.stream("GET", url) as response:
                 return response.status_code, response.headers.get("location"), response.headers
         except httpx.HTTPError as exc:
@@ -117,6 +127,9 @@ class LinkChecker:
     # -- classification -----------------------------------------------------------------------
     def _classify(self, client, host, url, policy):
         """Returns (outcome, signal)."""
+        # Redirects: to another site or to non-https is unknown; to the site root is gone only where the
+        # source was verified to redirect closed listings there; a www/bare host switch is unknown; other
+        # same-host redirects are followed up to MAX_REDIRECT_HOPS, each hop rechecked against robots.txt.
         current = url
         for _hop in range(MAX_REDIRECT_HOPS + 1):
             if not self.robots[host].allowed(current):
@@ -127,7 +140,7 @@ class LinkChecker:
                 if self.errors[host] >= self.error_limit:
                     self.stopped_hosts[host] = f"{self.errors[host]} consecutive network errors"
                 return "unknown", location
-            self.errors[host] = 0
+            self.errors[host] = 0  # any HTTP answer resets the network-error streak
             if status in REFUSALS or headers.get("cf-mitigated"):
                 self._refused(host, status, _retry_after(headers.get("retry-after"), self.now))
                 return "unknown", str(status)
@@ -193,10 +206,13 @@ class LinkChecker:
                 if self.clock() - self.started >= self.time_limit:
                     stop_reason = "time"
                     break
+                # Take the host whose next slot comes first, so hosts interleave while each waits
+                # out its own interval.
                 host = min(queues, key=lambda name: self.next_slot[name])
                 if host in self.stopped_hosts:
                     skipped[f"{host}: {self.stopped_hosts[host]}"] += len(queues.pop(host))
                     continue
+                # A host's first turn only fetches robots.txt; its listings come on later turns.
                 if host not in self.robots:
                     self._fetch_robots(client, host)
                     continue
@@ -239,6 +255,9 @@ class LinkChecker:
         self.next_slot[host] = start + self.interval
         self.requests += 1
         self.request_log.append((host, start))
+        # 200: parse it. A 4xx other than 401/403/429: no robots.txt, everything allowed. Anything
+        # else (401, 403, 429, 5xx, a network error, or a redirect, which this client does not
+        # follow): nothing is checked on this host this run.
         status, headers, text = None, {}, ""
         try:
             with client.stream("GET", f"https://{host}/robots.txt") as response:

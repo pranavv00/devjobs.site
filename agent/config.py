@@ -1,14 +1,18 @@
 """Public feed configuration; no paid endpoints or credentials are used."""
+# Scraper settings (feeds, link checks, lifecycle), imported by the other agent modules.
 WEWORKREMOTELY_URLS = (
     "https://weworkremotely.com/categories/remote-programming-jobs.rss",
     "https://weworkremotely.com/categories/remote-devops-sysadmin-jobs.rss",
 )
+# Sent on feed and link-check requests. robots.txt groups are matched against the short token
+# "devjobs" (robots.PRODUCT_TOKEN), not this full string.
 USER_AGENT = "DevJobs/2.0 (+https://www.devjobs.site/about)"
+# Page budget per paginated source (Jobicy, Himalayas, Arbeitnow, Arbeitnow UK); the CLI allows 1-50.
 DEFAULT_MAX_PAGES = 10
-REQUEST_INTERVAL_SECONDS = 1.1
-MAX_RESPONSE_BYTES = 20 * 1024 * 1024
-MAX_DESCRIPTION_CHARACTERS = 60000
-MAX_RETRIES = 2
+REQUEST_INTERVAL_SECONDS = 1.1  # minimum gap between feed requests to the same host (http.py)
+MAX_RESPONSE_BYTES = 20 * 1024 * 1024  # counted after decompression
+MAX_DESCRIPTION_CHARACTERS = 60000  # longer cleaned HTML is flattened to plain text and cut
+MAX_RETRIES = 2  # retries after the first attempt, so at most 3 requests per feed URL
 
 # ---------------------------------------------------------------------------------------------
 # Listing lifecycle (agent/lifecycle.py, agent/linkcheck.py, agent/archive.py; docs/SCRAPER.md).
@@ -17,6 +21,7 @@ MAX_RETRIES = 2
 import json as _json
 from pathlib import Path as _Path
 
+# Read at import time: a missing or malformed file breaks every agent import.
 LIFECYCLE_POLICY = _json.loads((_Path(__file__).with_name("lifecycle_policy.json")).read_text(encoding="utf-8"))
 MAX_JOB_AGE_DAYS = int(LIFECYCLE_POLICY["max_job_age_days"])
 TOMBSTONE_GRACE_DAYS = int(LIFECYCLE_POLICY["tombstone_grace_days"])
@@ -54,6 +59,8 @@ HOST_ERROR_LIMIT = 3                    # consecutive timeouts/network errors: s
 # confirms_open: a 200 page counts as "confirmed open" (only where closed pages were verified to
 #            answer differently). closed_redirect_to_root: a redirect to the site's home page is a
 #            verified closed marker.
+# Keys must match scraper.SOURCES names. A source missing here gets feed "window" and no link
+# checks (lifecycle.policy_for).
 SOURCE_LIFECYCLE = {
     "WeWorkRemotely": {"feed": "complete", "link_check": True, "hosts": ["weworkremotely.com"],
                        "confirms_open": True, "closed_redirect_to_root": True},

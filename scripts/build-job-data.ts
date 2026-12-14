@@ -4,6 +4,16 @@
  * that aged out or expired since the last scrape. Closed listings never enter the index or chunks.
  * Runs before `dev`, `build`, `typecheck`, and `test`; outputs are gitignored.
  *
+ * Outputs (paths from job-files.ts and closed-jobs.ts):
+ * - src/generated/job-index.json: every listing open at build time, without its description,
+ *   column-encoded by job-codec.ts. src/shared/catalog.ts bundles it into the server.
+ * - src/generated/job-details/<n>.json: full records, JOB_DETAILS_CHUNK_SIZE per file, in snapshot
+ *   order. Read on demand by catalog.ts#loadJob.
+ * - src/generated/closed-jobs/<shard>.json: tombstones keyed by ID, read by
+ *   catalog.ts#findClosedJob.
+ * On Cloudflare the last two are served to the Worker as static assets
+ * (scripts/cloudflare-assets.ts).
+ *
  * Incremental: skipped when a hash of its inputs (the snapshot, this script and every
  * src/shared/*.ts module) matches the stamp of the last successful run. `--force` rebuilds.
  * Atomic: output is written to a temp directory and renamed into place under a lock, so concurrent
@@ -104,11 +114,16 @@ async function acquireLock(): Promise<() => Promise<void>> {
   }
 }
 
+/**
+ * Called as `jobs.map(indexRecord)`, so `detail` is the array index: the job's position in the
+ * snapshot and in the detail chunks. encodeIndex throws if a record's `detail` is not its position.
+ */
 function indexRecord(
   job: Awaited<ReturnType<typeof loadJobs>>[number],
   detail: number,
 ): IndexedJob {
   // Explicit projection: listing fields + server facts; never descriptions or source metadata.
+  // A field added here also needs an encoding in job-codec.ts, or encodeIndex throws.
   return {
     id: job.id,
     slug: job.slug,
@@ -182,6 +197,7 @@ async function loadClosed(openIds: Set<string>, now: number): Promise<Map<string
 }
 
 async function main() {
+  // OpenNext sets NEXT_PRIVATE_STANDALONE for its inner `npm run build` (see scripts/build.ts).
   // OpenNext may restore generated files from a previous build. Evaluate expiry again so the
   // new deployment's prerenders and its cache lifetime start from the same catalog clock.
   const force = process.argv.includes('--force') || process.env.NEXT_PRIVATE_STANDALONE === 'true';
@@ -245,6 +261,7 @@ async function main() {
 
     // Swap: each rename is atomic. Readers see either the old or the new details directory; the
     // gap between the two directory renames is a few microseconds and happens under the lock.
+    // The stamp goes first and is rewritten last, so a swap that dies halfway forces a rebuild.
     await rm(STAMP, { force: true });
     await rename(JOB_DETAILS_DIR, retired).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== 'ENOENT') throw error;
