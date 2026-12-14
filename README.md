@@ -18,7 +18,7 @@
 
 ## Features
 
-- **Unified search** — Query titles, companies, skills, and technologies across We Work Remotely, Remotive, Remote OK, Working Nomads, Jobicy, Himalayas, Arbeitnow, and Arbeitnow UK.
+- **Unified search** — Query titles, companies, skills, and technologies across We Work Remotely, Remotive, Remote OK, Working Nomads, Jobicy, Himalayas, Arbeitnow, Arbeitnow UK, and employers' own Greenhouse, Lever and Ashby job boards.
 - **Smart filtering** — Filter by location, experience level, employment type, salary disclosure, source board, posting date, and sort order. All filters are URL-shareable and work without JavaScript.
 - **Server-side pagination** — The homepage serves 12 listings at a time; the full directory paginates on the server with bounded payloads (~7 KB vs. ~1.8 MB for the full snapshot).
 - **Application tracker** — Save jobs, set statuses (saved → applied → interviewing → offer), drag to reorder, and export your shortlist to CSV. Everything stays in your browser's local storage — no account needed.

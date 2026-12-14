@@ -1,6 +1,6 @@
 # Job ingestion
 
-The scraper now has eight source configurations across seven job boards. It uses public RSS/JSON endpoints without paid APIs, logins or browser automation. The only individual pages it requests are a small, robots.txt-respecting batch of listing pages per run to detect closed listings (see [Listing lifecycle](#listing-lifecycle)). Every listing retains its original source URL and attribution.
+The scraper has eight source configurations across seven job boards, plus three applicant tracking systems (Greenhouse, Lever, Ashby) read employer by employer (see [Employer ATS boards](#employer-ats-boards)). It uses public RSS/JSON endpoints without paid APIs, logins or browser automation. The only individual pages it requests are a small, robots.txt-respecting batch of listing pages per run to detect closed listings (see [Listing lifecycle](#listing-lifecycle)). Every listing retains its original source URL and attribution.
 
 ## Sources
 
@@ -14,8 +14,33 @@ The scraper now has eight source configurations across seven job boards. It uses
 | Himalayas        | `https://himalayas.app/jobs/api`                                                            | Cursor pagination; country/time-zone restrictions, salary, employment type, expiry, and the supplied application link. `pubDate` is an update timestamp, stored separately from publication. |
 | Arbeitnow        | `https://www.arbeitnow.com/api/job-board-api`                                               | Numbered pagination; includes only jobs explicitly marked remote and matching technical roles. Stores source tags, employer, employment type, and location.                                  |
 | Arbeitnow UK     | `https://www.arbeitnow.co.uk/api/job-board-api`                                             | Same adapter and eligibility checks for the UK feed.                                                                                                                                         |
+| Greenhouse       | `https://boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true`                      | One request per employer board in `agent/ats_boards.py`. Remote only when the location text says remote (no workplace field); first-published date, department, full description. No pay.    |
+| Lever            | `https://api.lever.co/v0/postings/{board}?mode=json`                                        | One request per employer board. Lever's `workplaceType` decides remote; all locations, commitment, team/department, salary range when the employer publishes one.                            |
+| Ashby            | `https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true`            | One request per employer board. Ashby's `workplaceType` decides remote (its `isRemote` is also true for hybrid); unlisted jobs skipped; pay only when the employer shows it on its own page. |
 
-Relevant upstream references: [WWR RSS](https://weworkremotely.com/remote-job-rss-feed), [Remotive API](https://github.com/remotive-com/remote-jobs-api), [Remote OK feeds](https://remoteok.com/faq), [Jobicy API](https://jobicy.com/jobs-rss-feed), [Himalayas API](https://himalayas.app/api), and [Arbeitnow API](https://www.arbeitnow.com/blog/job-board-api). Response formats and availability can change independently of this repository.
+Relevant upstream references: [WWR RSS](https://weworkremotely.com/remote-job-rss-feed), [Remotive API](https://github.com/remotive-com/remote-jobs-api), [Remote OK feeds](https://remoteok.com/faq), [Jobicy API](https://jobicy.com/jobs-rss-feed), [Himalayas API](https://himalayas.app/api), [Arbeitnow API](https://www.arbeitnow.com/blog/job-board-api), [Greenhouse Job Board API](https://developers.greenhouse.io/job-board.html), [Lever Postings API](https://github.com/lever/postings-api), and [Ashby job postings API](https://developers.ashbyhq.com/docs/public-job-posting-api). Response formats and availability can change independently of this repository.
+
+## Employer ATS boards
+
+Code: `agent/ats.py` (adapters), `agent/ats_boards.py` (which employers). Research done on 2026-12-14 before building:
+
+| ATS        | Access                                                      | What its own documents say about other sites using the data                                                                                                                         | Decision                           |
+| ---------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| Greenhouse | Public GET, no key. "Requests may be rate limited."         | Built for an employer's own careers page; nothing against other readers. robots.txt only disallows `/embed/`.                                                                       | Used                               |
+| Lever      | Public GET, no key. Only the apply POST has a stated limit. | The postings API README says published postings are public and may be scraped by third parties. robots.txt allows everything with a 1 s crawl delay (we wait 1.1 s).                | Used                               |
+| Ashby      | Public GET, no key. No stated limits.                       | Built for an employer's own careers page; no terms stated. No robots.txt.                                                                                                           | Used                               |
+| Workable   | Public widget API                                           | Workable's help center tells employers that copies of their jobs on third-party sites are made without their consent and how to ask for removal. Its apply pages run bot detection. | Left out: employers did not opt in |
+
+How they behave:
+
+- One request per employer per refresh, paced like every other source. A board that fails (404 when an employer leaves the ATS, timeout) is skipped; the other boards still count, and the source reports `partial` with the failed boards named, so the listing lifecycle closes nothing by absence that run.
+- Remote engineering roles only, filtered with the same `is_developer_role` check as other sources. Lever and Ashby have a workplace field; Greenhouse has only location text, read by `says_remote` (remote / home based / a bare "Distributed" entry, never with hybrid or office words).
+- Freshness uses the same 30-day rule as every source, so long-open roles are not listed.
+- Not syndicated (`allow_syndication: false`): shown on the site with a link to the employer, but kept out of the public API, RSS and JobPosting markup, like Remotive and Himalayas.
+- The same opening listed by an aggregator is folded by the site's duplicate grouping (`src/shared/duplicates.ts`), not by the scraper, so existing listing URLs stay as they are.
+- Lifecycle: `complete` feeds (the API returns every published job), no link checks.
+
+Adding an employer: copy the board identifier from its careers page URL into `agent/ats_boards.py` with the company name spelled as other sources spell it, then run `python -m agent.main --test --source <ATS>`. Remove a board when the report names it as failed.
 
 ## Commands
 
@@ -138,7 +163,7 @@ Expected volume: about 190 closures a day at today's intake; one twice-daily bat
 
 Rich metadata stays in server/build data; listing pages still send compact summaries. Job pages show source-provided employment/seniority, time-zone restrictions, last-seen dates, and listing expiry when available. Source tags participate in search. Application buttons preserve Himalayas' supplied application URL; source attribution links remain separately visible. Company logo URLs are captured but are not automatically loaded from third parties.
 
-Remotive and Himalayas require restrictions on onward distribution. Their listings remain available in on-site discovery but are excluded from the public `/api/jobs`, RSS feed, and JobPosting markup. This also applies to legacy records whose snapshot does not have an explicit policy flag. Structured salary markup is emitted only for eligible sources with complete, validated currency/period/bounds. No signup gate is added.
+Remotive and Himalayas require restrictions on onward distribution, and the employer ATS boards (Greenhouse, Lever, Ashby) are meant for the employers' own careers pages. These listings remain available in on-site discovery but are excluded from the public `/api/jobs`, RSS feed, and JobPosting markup. This also applies to legacy records whose snapshot does not have an explicit policy flag. Structured salary markup is emitted only for eligible sources with complete, validated currency/period/bounds. No signup gate is added.
 
 A successful scrape changes the bundled snapshot. Rebuild the frontend to publish the new data. This change does not itself deploy a site or populate new listings without a successful network run.
 

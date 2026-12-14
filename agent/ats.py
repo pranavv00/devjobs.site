@@ -17,7 +17,8 @@ Rules shared by the three adapters:
   when it has none (`says_remote`). Hybrid never counts as remote.
 - Listings are not syndicated (`allow_syndication=False`): these APIs exist for employers' own
   careers pages, so we show them with a link back to the employer but do not hand them on through
-  our public API or RSS feeds.
+  our public API, RSS feeds or JobPosting
+  markup (canSyndicate in src/shared/sources.ts).
 - Cross-source duplicates (the same opening also listed by Himalayas or Jobicy) are left to the
   site's duplicate grouping in src/shared/duplicates.ts, which hides the copy that ranks lower.
 """
