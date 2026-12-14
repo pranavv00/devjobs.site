@@ -4,6 +4,13 @@
  * Cloudflare Workers Builds defaults its build command to `npm run build` before running
  * `npx wrangler deploy`. When `WORKERS_CI` is set and OpenNext has not already entered its inner
  * Next.js build (`NEXT_PRIVATE_STANDALONE`), build the OpenNext Worker bundle and stage assets.
+ *
+ * On Cloudflare this script runs twice:
+ * 1. `npm run build` -> here -> `npm run build:cloudflare` (OpenNext, asset staging, size check).
+ * 2. OpenNext runs `npm run build` again with NEXT_PRIVATE_STANDALONE=true -> here -> plain
+ *    `next build` with DEVJOBS_PRERENDER=all (src/shared/hub-config.ts), so the Worker serves the
+ *    whole catalog from prerendered pages.
+ * Each `npm run build` also runs `prebuild` (scripts/build-job-data.ts) first.
  */
 import { spawnSync } from 'node:child_process';
 

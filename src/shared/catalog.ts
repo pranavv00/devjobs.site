@@ -3,6 +3,11 @@
  *
  * Unlike ./data (which reads the full ~45 MB snapshot and is used by the build script and tests),
  * this module bundles only the listing index and reads full job records on demand.
+ *
+ * Data comes from scripts/build-job-data.ts: src/generated/job-index.json is imported (bundled into
+ * the server), detail chunks and closed-listing shards are read at request time through
+ * `readGenerated`. Everything is per isolate: the index is decoded once at module load, and the
+ * open/closed split is cached per minute of `catalogNow()` (see `current`).
  */
 import generatedIndex from '../generated/job-index.json';
 import { BUILD_CLOCK_MAX_AGE } from './catalog-clock';
@@ -97,6 +102,7 @@ function current() {
     const open: IndexedJob[] = [];
     const closed: IndexedJob[] = [];
     for (const job of database) (isArchived(job, now) ? closed : open).push(job);
+    // Copies: markDuplicates marks in place, and `database` must stay untouched between snapshots.
     const all = markDuplicates(open.map((job) => ({ ...job, archived: false })));
     snapshot = {
       minute,
@@ -194,6 +200,7 @@ function loadChunk(chunk: number): Promise<Job[]> {
   let pending = chunkCache.get(chunk);
   if (!pending) {
     pending = readChunk(chunk);
+    // A failed read is forgotten so the next call retries. Eviction drops the oldest entry added.
     pending.catch(() => chunkCache.delete(chunk));
     if (chunkCache.size >= 16) chunkCache.delete(chunkCache.keys().next().value!);
     chunkCache.set(chunk, pending);
@@ -205,6 +212,7 @@ function loadChunk(chunk: number): Promise<Job[]> {
 export async function loadJob(job: IndexedJob): Promise<Job> {
   const chunk = await loadChunk(detailChunk(job.detail));
   const detail = chunk[job.detail % JOB_DETAILS_CHUNK_SIZE];
+  // Catches an index and chunks from different builds instead of serving the wrong job.
   if (detail?.slug !== job.slug) throw new Error(`Job details missing for ${job.slug}`);
   const { duplicateOf, alsoListedOn } = job;
   return {

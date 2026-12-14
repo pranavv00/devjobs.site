@@ -20,6 +20,9 @@ Commands (run from the repository root)::
 The workflow runs ``publish``, commits and pushes the branch, and runs ``settle`` only when the
 push succeeded. If anything fails, the outbox stays in ``agent/state`` and is retried next run.
 """
+# main.py only fills the outbox (lifecycle.write_outbox). This module runs as separate steps of
+# scrape.yml after the scrape and moves outbox records to the job-archive branch. Dedup is by
+# archive_id (lifecycle.archive_id), which stays the same when a listing is closed again.
 import argparse
 import gzip
 import json
@@ -61,6 +64,7 @@ See docs/SCRAPER.md on the main branch for the full description.
 """
 
 
+# The hour of closed_at as written (UTC on scheduled runs) names the batch file.
 def stamp_of(record):
     closed = datetime.fromisoformat(record["closed_at"])
     return closed.strftime("%Y-%m-%dT%H"), closed.strftime("%Y"), closed.strftime("%m")
@@ -93,7 +97,7 @@ def publish(root, records):
         if record["archive_id"] in known:
             skipped += 1
             continue
-        known.add(record["archive_id"])
+        known.add(record["archive_id"])  # also dedups records repeated inside the outbox
         batches[stamp_of(record)].append(record)
     files = []
     for (stamp, year, month), batch in sorted(batches.items()):
@@ -119,6 +123,8 @@ def publish(root, records):
     return {"written": sum(len(b) for b in batches.values()), "skipped": skipped, "files": files}
 
 
+# The workflow runs this only after the archive push succeeded, so records the push did not
+# carry stay in the outbox for the next run.
 def settle(root, state_dir=lifecycle.STATE_DIR):
     """Remove outbox records that the archive now holds. Returns (removed, remaining)."""
     known = archived_ids(root)
@@ -131,6 +137,8 @@ def settle(root, state_dir=lifecycle.STATE_DIR):
 def read(root, since=None, until=None):
     """Yield archived records in file order; ``since``/``until`` compare "YYYY-MM[-DD...]" prefixes."""
     for path in sorted((Path(root) / "archive").glob("*/*/*.jsonl.gz")):
+        # Within one hour, a "-2" file sorts before the base file ("-" < "."), so file order is not
+        # strictly closing order.
         stamp = path.name.split(".")[0]
         if since and stamp < since:
             continue

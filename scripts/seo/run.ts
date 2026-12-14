@@ -6,6 +6,12 @@
  *             1 unexpected internal error
  *             2 configuration error (flags, IndexNow key file, Google secret format)
  *             3 live site unreadable or suspicious (state left untouched; next run retries)
+ *
+ * Entry point: scripts/seo/notify.ts (`npm run seo:notify`), run by
+ * .github/workflows/seo-notify.yml after each listings refresh and each push to main. The state
+ * file (last sitemap, IndexNow and Google retry queues, Google quota use) lives between runs as an
+ * Actions artifact. It is rewritten only at the end of a complete live run; a dry run or a failed
+ * run leaves it as it was, so the next run diffs against the same baseline.
  */
 import { appendFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -320,6 +326,7 @@ export async function run(options: Options, rt: Runtime = defaultRuntime()): Pro
     );
 
     const previousCount = previous ? Object.keys(previous.urls).length : 0;
+    // Over half of a 100+ URL sitemap gone usually means a broken deploy, not real removals.
     if (isSuspiciousShrink(previousCount, diff.removed.length) && !options.acceptMassRemoval) {
       throw new SiteError(
         `The sitemap lost ${diff.removed.length} of ${previousCount} URLs since the last run. This looks like a broken deploy, so nothing was sent and state was kept. If the removal is intentional, run the workflow manually with "accept_mass_removal" ticked.`,
@@ -441,6 +448,7 @@ export async function run(options: Options, rt: Runtime = defaultRuntime()): Pro
       if (!options.googleAccount)
         google.note =
           'Preview only: no GOOGLE_INDEXING_SERVICE_ACCOUNT secret, so nothing would actually be sent.';
+      // A preview without credentials starts from an empty queue and never updates Google state.
       const carriedQueue = options.googleAccount ? googleState.queue : [];
       google.queueBefore = carriedQueue.length;
       const remaining = remainingBudget(googleState.usage, options.googleBudget, now);
@@ -490,6 +498,8 @@ export async function run(options: Options, rt: Runtime = defaultRuntime()): Pro
       }
       if (options.googleAccount) {
         const day = quotaDay(now);
+        // Quota days follow Pacific time (google.ts#quotaDay). A 429 counts as the whole budget
+        // used, so later runs that day send nothing.
         const usedToday = googleState.usage.day === day ? googleState.usage.count : 0;
         googleState = {
           queue: result.queue,
