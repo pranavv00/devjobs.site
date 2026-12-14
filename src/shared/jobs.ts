@@ -473,6 +473,27 @@ export function regionMatch(
   return job.worldwide ? 'worldwide' : undefined;
 }
 
+/**
+ * Parsed `posted_at` (epoch ms, or NaN when unparseable, exactly like `Date.parse`).
+ *
+ * Why this exists: /jobs runs the date filter, the "posted within" facet and the default sort over
+ * every listing (~5.5k) on every request, and `Date.parse` was a measurable share of the Worker's
+ * CPU time per request (Cloudflare Free allows 10 ms). Listing objects are created once per isolate
+ * (see catalog.ts), so the parsed value is remembered per object.
+ *
+ * Safety: the cached value is reused only while the object's `posted_at` is the very same string,
+ * so a record that is edited or rebuilt is re-parsed. Results are identical to calling
+ * `Date.parse(job.posted_at)` directly. A WeakMap keeps no listing alive after its catalog is gone.
+ */
+const postedTimes = new WeakMap<object, { posted_at: string; time: number }>();
+export function postedTime(job: Pick<JobSummary, 'posted_at'>): number {
+  const cached = postedTimes.get(job);
+  if (cached && cached.posted_at === job.posted_at) return cached.time;
+  const time = Date.parse(job.posted_at);
+  postedTimes.set(job, { posted_at: job.posted_at, time });
+  return time;
+}
+
 export type FilterDimension =
   | 'query'
   | 'location'
@@ -510,7 +531,7 @@ export function compileFilters(
   if (filters.salary) result.salary = (job) => Boolean(job.salary);
   if (filters.days)
     result.days = (job) => {
-      const age = now - Date.parse(job.posted_at);
+      const age = now - postedTime(job);
       return age >= 0 && age <= days;
     };
   if (filters.skill) result.skill = (job) => Boolean(job.skills?.includes(filters.skill!));
@@ -567,7 +588,7 @@ const UTC_DAY = (time: number) => Math.floor(time / DAY);
 export function sortJobs<T extends CatalogJob>(jobs: T[], sort: string): T[] {
   if (sort === 'company') return jobs.sort((a, b) => collator.compare(a.company, b.company));
   const keyed = jobs.map((job) => {
-    const time = Date.parse(job.posted_at) || 0;
+    const time = postedTime(job) || 0;
     const usd = annualUsd(job);
     const tier = usd !== undefined ? 0 : job.salaryDetails ? 1 : job.salary ? 2 : 3;
     return { job, time, day: UTC_DAY(time), quality: job.quality ?? 0, usd: usd ?? 0, tier };
