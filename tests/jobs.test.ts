@@ -403,3 +403,34 @@ test('unsaving a job forgets its board status, and a full saved list refuses new
   assert.equal(toggleSaved(full, {}, other), null);
   assert.equal(toggleSaved(full, {}, full[0])?.jobs.length, MAX_SAVED_JOBS - 1);
 });
+
+test('every directory parameter sends /jobs to the on-demand search route; plain /jobs stays cached', async () => {
+  const { JOBS_QUERY_KEYS, jobsSearchRewrites } = await import('../next.config.mjs');
+  const everything = filtersToParams({
+    ...DEFAULT_FILTERS,
+    query: 'react',
+    location: 'Berlin',
+    experience: 'senior',
+    employmentType: 'FULL_TIME',
+    days: '7',
+    salary: true,
+    source: 'Himalayas',
+    sort: 'salary',
+    skill: 'react',
+    role: 'backend',
+    country: 'DE',
+    region: 'europe',
+    strict: true,
+    tz: 1,
+    tzOnly: true,
+  });
+  const keys: string[] = JOBS_QUERY_KEYS;
+  for (const key of [...everything.keys(), 'page']) assert.ok(keys.includes(key), key);
+  const rewrites = jobsSearchRewrites();
+  assert.equal(rewrites.length, keys.length);
+  for (const rewrite of rewrites) {
+    assert.equal(rewrite.source, '/jobs');
+    assert.equal(rewrite.destination, '/jobs/search');
+    assert.deepEqual(rewrite.has, [{ type: 'query', key: rewrite.has[0].key }]);
+  }
+});
