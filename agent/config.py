@@ -66,4 +66,11 @@ SOURCE_LIFECYCLE = {
     "Himalayas": {"feed": "window", "link_check": False, "hosts": ["himalayas.app"], "confirms_open": False},
     # Listing URLs are redirects to employers' sites; we only check pages the source itself hosts.
     "WorkingNomads": {"feed": "window", "link_check": False, "hosts": ["www.workingnomads.com"], "confirms_open": False},
+    # Employer ATS boards (agent/ats.py): each API returns every job the employer currently
+    # publishes, so a run in which every board answered sees the whole live set ("complete").
+    # A run with any failed board reports "partial" and records no absences. No link checks: the
+    # feed itself is the employer's own source of truth.
+    "Greenhouse": {"feed": "complete", "link_check": False, "hosts": [], "confirms_open": False},
+    "Lever": {"feed": "complete", "link_check": False, "hosts": [], "confirms_open": False},
+    "Ashby": {"feed": "complete", "link_check": False, "hosts": [], "confirms_open": False},
 }

@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
 
+from agent.ats import ATS_SOURCES
 from agent.config import DEFAULT_MAX_PAGES, WEWORKREMOTELY_URLS
 from agent.http import FeedClient
 from agent.normalize import (
@@ -215,6 +216,8 @@ SOURCES = {
     "RemoteOK": fetch_remoteok, "WorkingNomads": fetch_workingnomads,
     "Jobicy": fetch_jobicy, "Himalayas": fetch_himalayas,
     "Arbeitnow": fetch_arbeitnow, "Arbeitnow UK": fetch_arbeitnow_uk,
+    # Employer job boards on Greenhouse, Lever and Ashby: one source per ATS (agent/ats.py).
+    **ATS_SOURCES,
 }
 
 
