@@ -2,6 +2,10 @@
  * Worker-only static assets staged after `opennextjs-cloudflare build` (see
  * stage-cloudflare-assets.ts). Assets under `cdn-cgi/` are readable through the ASSETS binding
  * but never served publicly.
+ *
+ * Also writes the two files cloudflare/incremental-cache.ts reads: cache-policy.json (see
+ * cloudflare-cache-policy.ts) and route-names.json: the job slugs and ID suffixes that can still
+ * resolve (open and closed listings) plus the prerendered company, remote-jobs and salary paths.
  */
 import { access, cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -54,6 +58,7 @@ export async function stageWorkerAssets(
   }
   const index = JSON.parse(await readFile(join(root, JOB_INDEX_FILE), 'utf8'));
   const manifest = JSON.parse(await readFile(join(root, '.next/prerender-manifest.json'), 'utf8'));
+  // The index file is still encoded here, but `generatedAt` is a plain top-level field.
   const policy = cachePolicy(index.generatedAt, manifest.routes);
   await writeFile(join(root, '.open-next/assets', POLICY_ASSET), JSON.stringify(policy));
 

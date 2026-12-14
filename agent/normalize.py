@@ -1,4 +1,7 @@
 """Conservative normalization: keep source facts and leave missing facts unknown."""
+# Turns one raw feed record into the job dict stored in src/lib/jobs.json (normalize_job), plus
+# shared helpers for dates, URLs, dedup keys and HTML that main.py and lifecycle.py also use.
+# Rule throughout: never invent a fact. Unknown dates, salary parts and countries stay "" or [].
 import math
 import re
 from datetime import datetime, timedelta, timezone
@@ -11,6 +14,7 @@ from bs4 import BeautifulSoup
 from agent.config import MAX_DESCRIPTION_CHARACTERS
 
 
+# HTML to plain text. Non-strings become "", so a numeric field passed through text() is dropped.
 def text(value):
     return BeautifulSoup(value, "html.parser").get_text(" ", strip=True) if isinstance(value, str) else ""
 
@@ -60,6 +64,8 @@ def source_identifier(value):
     return str(value).strip()[:512] if isinstance(value, (str, int)) and not isinstance(value, bool) else ""
 
 
+# The stripped URL, or "" unless it is plain http(s) with a host and no credentials. Reading
+# .port raises ValueError for an invalid port.
 def safe_url(value):
     if not isinstance(value, str) or any(ord(c) < 32 for c in value):
         return ""
@@ -75,18 +81,24 @@ def safe_url(value):
 
 def canonical_key(url):
     """Dedupe tracking variants, but leave the original application/source URL intact."""
+    # Only used to compare records; the stored URL keeps its original form. Lowercases scheme and
+    # host, drops the fragment, a trailing slash and utm_*/fbclid/gclid, and sorts the query.
     parsed = urlsplit(url)
     query = [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True)
              if not k.lower().startswith("utm_") and k.lower() not in {"fbclid", "gclid"}]
     return urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path.rstrip("/"), urlencode(sorted(query)), ""))
 
 
+# Minimum for any record to be kept: non-empty title, company and a safe URL.
 def valid_job(job):
     return (isinstance(job, dict) and
             all(isinstance(job.get(key), str) and job[key].strip() for key in ("title", "company", "url")) and
             bool(safe_url(job["url"])))
 
 
+# Accepts epoch numbers, "N days/weeks/months ago" (a month is 30 days), today/yesterday/just now,
+# ISO 8601 and RFC 2822 dates. Returns an ISO 8601 UTC string, or "" when unparseable or in the
+# future. allow_future is for expiry dates. Naive times are taken as UTC.
 def parse_relative_date(value, now=None, allow_future=False):
     now = now or datetime.now(timezone.utc)
     if isinstance(value, bool) or value is None:
@@ -117,6 +129,10 @@ def parse_relative_date(value, now=None, allow_future=False):
         return ""
 
 
+# Produces the description HTML the site renders: only the `allowed` tags below, all attributes
+# removed (so no links or images); other tags are unwrapped and keep their text. Input without any
+# tags is turned into <p> paragraphs split on blank lines. Also re-run on stored descriptions by
+# main.merge_jobs.
 def clean_html(value):
     if not isinstance(value, str) or not value:
         return ""
@@ -159,6 +175,8 @@ COUNTRIES = {
 ISO_COUNTRIES = set("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split())
 
 
+# All or nothing: ISO codes only when every listed part is a known country name or ISO code.
+# Any region or city ("Europe", "Berlin") gives [], so eligibility is never guessed.
 def applicant_countries(location):
     parts = strings(location.replace(";", ",") if isinstance(location, str) else location, limit=None)
     countries = [COUNTRIES.get(part.lower()) or (part.upper() if part.upper() in ISO_COUNTRIES else "") for part in parts]
@@ -174,6 +192,7 @@ EMPLOYMENT_TYPES = {
 }
 
 
+# First recognized value wins; unknown values give "".
 def employment_type(value):
     for item in strings(value):
         normalized = re.sub(r"[-_]", " ", item.lower()).strip()
@@ -187,12 +206,16 @@ def is_developer_role(title, tags=()):
     # Broad feeds often tag sales/recruiting at software companies as "engineering".
     if re.search(r"\b(sales|recruiter|recruiting|business development|account executive|marketing)\b", title):
         return False
+    # The title exclusion above wins over any tag match.
     pattern = r"\b(developer|software|programmer|frontend|front.end|backend|back.end|full.stack|devops|devsecops|sre|qa|test automation|data (engineer|scientist|analyst)|machine learning|ml engineer|ai engineer|platform engineer|cloud engineer|security engineer|site reliability|engineering manager|technical lead|cto|mobile engineer|web engineer|entwickler|softwareentwickler|softwareentwicklung)\b"
     tags = strings(list(tags) if isinstance(tags, tuple) else tags)
     return bool(re.search(pattern, title) or re.search(pattern, " ".join(tags).lower()) or
                 any(tag.lower() in {"dev", "development", "programming", "data science", "data science & analytics"} for tag in tags))
 
 
+# Only from structured min/max fields. Returns {} with no positive bound or when min > max.
+# Currency must be a 3-letter code and the period a known word, else they stay "" and the label
+# says so. Nothing is converted or annualized.
 def salary_details(minimum=None, maximum=None, currency="", period=""):
     def number(value):
         try:
@@ -228,6 +251,7 @@ def description_sections(description):
             continue
         value = element.get_text(" ", strip=True)
         key = value.lower().strip(" :")
+        # Any other heading ends the current section.
         if element.name.startswith("h") or key in labels:
             active = labels.get(key)
         elif active and value and not element.find(["p", "li"]):
@@ -235,6 +259,12 @@ def description_sections(description):
     return {key: list(dict.fromkeys(values))[:20] for key, values in sections.items()}
 
 
+# Output (one jobs.json record): title, company, url, source, description (clean HTML), posted_at,
+# salary, location, applicant_countries, remote, last_seen_at, location_complete, employment_type,
+# sections, plus every adapter keyword (source_id, tags, categories, salary_*, apply_url,
+# valid_through, updated_at, allow_syndication, ...). Adapter keywords override the defaults, e.g.
+# Arbeitnow passes its own remote flag. Later stages add first_seen_at (main.merge_jobs) and
+# last_confirmed_open, feed_misses and link_check (lifecycle).
 def normalize_job(source, *, title, company, url, description="", posted_at="", now=None, **fields):
     now = now or datetime.now(timezone.utc)
     description = clean_html(description)

@@ -18,6 +18,9 @@ Per-listing lifecycle fields kept in the snapshot (ignored by the website except
 ``last_confirmed_open`` (seen in a feed or verified open by a link check), ``feed_misses``
 (complete feeds only) and ``link_check`` (strike state of the last check).
 """
+# Called once per run by main.process_all_jobs, after merge_jobs. run_lifecycle does no file I/O:
+# it returns the open set, tombstones and archive records, and main.py writes the files (only the
+# LinkChecker it is given touches the network).
 import gzip
 import hashlib
 import json
@@ -60,6 +63,8 @@ def _date(value):
     return parsed if parsed and parsed.tzinfo else None
 
 
+# One listing across runs: (source, source_id) when the source gives an id, else (source,
+# canonical URL). Used for tombstones, reopen detection and archive_id.
 def identity(job):
     source = text(job.get("source"))
     source_id = source_identifier(job.get("source_id"))
@@ -68,6 +73,7 @@ def identity(job):
 
 def keys(job):
     """Every key under which merge_jobs may have filed this listing."""
+    # Two records are the same listing when their key sets intersect.
     found = {f"url:{canonical_key(job['url'])}"}
     if source_identifier(job.get("source_id")):
         found.add(f"sid:{identity(job)}")
@@ -80,6 +86,7 @@ def archive_id(job):
     return hashlib.sha256(f"{identity(job)}\x1f{started}".encode()).hexdigest()[:20]
 
 
+# Falls back to last_seen_at for records that do not carry last_confirmed_open yet.
 def last_confirmed_open(job):
     return job.get("last_confirmed_open") or job.get("last_seen_at") or ""
 
@@ -88,6 +95,7 @@ def listing_date(job):
     return _date(job.get("posted_at")) or _date(job.get("updated_at"))
 
 
+# Only called for listings merge_jobs dropped, so anything not expired is taken as aged.
 def closure_reason(job, now):
     expires = _date(parse_relative_date(job.get("valid_through"), now=now, allow_future=True))
     if expires and expires <= now:
@@ -95,6 +103,7 @@ def closure_reason(job, now):
     return "aged", "age_limit"
 
 
+# `disabled`: sources named by --no-link-check-source, plus sources left out of a --source run.
 def policy_for(source, disabled=()):
     policy = dict(config.SOURCE_LIFECYCLE.get(source) or {"feed": "window", "link_check": False, "hosts": []})
     if source in disabled:
@@ -137,6 +146,7 @@ def save_closed(tombstones, now, path=CLOSED_FILE):
     _atomic_write(path, text_out.encode("utf-8"))
 
 
+# lifecycle.json: {"version", "hosts": {host: {"backoff_until", "reason"}}, "last_run_at"}.
 def load_state(state_dir=STATE_DIR):
     path = state_dir / STATE_FILE_NAME
     if not path.exists():
@@ -165,6 +175,8 @@ def write_outbox(records, state_dir=STATE_DIR):
         if path.exists():
             path.unlink()
         return
+    # mtime=0 makes identical records give identical bytes, so an unchanged outbox adds no commit
+    # diff.
     lines = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in records)
     _atomic_write(path, gzip.compress(lines.encode("utf-8"), mtime=0))
 
@@ -245,6 +257,8 @@ def run_lifecycle(existing, merged, incoming, source_report, now, *, checker=Non
     """
     settings = settings or Settings()
     run_id = now.isoformat()
+    # Feed absence only counts for sources whose scrape status is exactly "ok" (not empty, capped,
+    # partial or error).
     healthy = set(healthy_sources if healthy_sources is not None else
                   (name for name, result in (source_report or {}).items() if result.get("status") == "ok"))
     open_before = [job for job in existing if valid_job(job)]
@@ -266,6 +280,8 @@ def run_lifecycle(existing, merged, incoming, source_report, now, *, checker=Non
         report["closed"]["by_source"][job.get("source", "")][reason] += 1
 
     # 1. Age and expiry: listings merge_jobs dropped. Always applied (no guard).
+    # One record per identity (the first in snapshot order). Merging in the newest feed version lets the
+    # reason see a valid_through that only this run reported.
     latest = {}
     for job in open_before:
         latest.setdefault(identity(job), job)
@@ -279,6 +295,7 @@ def run_lifecycle(existing, merged, incoming, source_report, now, *, checker=Non
 
     # 2. Refresh lifecycle fields on the open set.
     jobs = [dict(job) for job in merged]
+    # Per source, the oldest listing date in this run's feed: how far back the run reached.
     oldest_seen = {}
     for job in incoming_by_key.values():
         date = listing_date(job)
@@ -318,6 +335,7 @@ def run_lifecycle(existing, merged, incoming, source_report, now, *, checker=Non
                 continue
             stamp = max(filter(None, [confirmed, last_check]), default=datetime.min.replace(tzinfo=now.tzinfo))
             queue.append((-(state.get("strikes") or 0), stamp, job))
+        # More strikes first, then the oldest of (last confirmed open, last check).
         queue.sort(key=lambda item: (item[0], item[1]))
         jobs_by_url = {}
         for _, _, job in queue:
@@ -340,6 +358,9 @@ def run_lifecycle(existing, merged, incoming, source_report, now, *, checker=Non
             job = jobs_by_url[result["url"]]
             state = dict(job.get("link_check") or {})
             outcome = result["outcome"]
+            # robots.txt disallowed: state untouched. An "unknown" answer below records the check
+            # but neither adds nor clears a strike; "open"/"live" clear strikes and only "open"
+            # confirms the listing.
             if outcome == "robots":
                 continue
             previous_strike = _date(state.get("strike_at"))
@@ -383,6 +404,7 @@ def run_lifecycle(existing, merged, incoming, source_report, now, *, checker=Non
     share = len(removal) / max(1, len(open_before))
     report["guard"].update(candidates=len(removal), share=round(share, 4))
     if len(removal) >= settings.guard_min and share > settings.guard_share:
+        # Strikes and misses are kept, so the same listings are candidates again next run.
         report["guard"]["tripped"] = True
         logger.warning("Mass-closure guard: %s removals (%.1f%% of %s open listings) exceed %.0f%%; closing none this run",
                        len(removal), share * 100, len(open_before), settings.guard_share * 100)
@@ -394,6 +416,8 @@ def run_lifecycle(existing, merged, incoming, source_report, now, *, checker=Non
     jobs = [job for job in jobs if id(job) not in removed_ids]
 
     # 5. Tombstones: add the new ones, drop expired ones and any listing that is open again.
+    # An old tombstone is dropped when its listing is open again (reopened) or closed again this
+    # run (replaced by the new tombstone).
     open_identities = {identity(job) for job in jobs}
     new_identities = {identity(t) for t in closed}
     held, pruned, reopened = [], 0, 0

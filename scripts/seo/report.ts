@@ -23,6 +23,7 @@ export interface RunReport {
   changes?: {
     baseline: 'previous-run' | 'first-run';
     firstRunWindowHours?: number;
+    /** First run only: pages recorded in state but not submitted (lastmod outside the window). */
     baselinedWithoutSubmitting: number;
     added: Change[];
     updated: Change[];
@@ -32,10 +33,12 @@ export interface RunReport {
     endpoint: string;
     keyLocation: string;
     keyCheck: string;
+    /** URLs retried from earlier runs; `submitted` includes them. */
     carriedIn: number;
     submitted: number;
     payloads: IndexNowPayload[];
     batches: BatchResult[];
+    /** URLs saved for the next run (failed batches or key file not live), kept up to 7 days. */
     carriedOver: number;
     skipped: { url: string; reason: string }[];
     note?: string;
@@ -220,5 +223,6 @@ export function renderMarkdown(report: RunReport): string {
   lines.push(
     `State: ${report.state.saved ? 'saved for the next run' : 'not saved (the next run compares against the previous state again)'}`,
   );
+  // Collapse repeated blank lines (empty sections push '').
   return lines.filter((line, i, all) => !(line === '' && all[i - 1] === '')).join('\n') + '\n';
 }

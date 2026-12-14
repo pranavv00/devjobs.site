@@ -1,4 +1,10 @@
 """Fetch and atomically update the single job snapshot used by both frontends."""
+# Entry point of the scraper. The "Refresh job listings" workflow (.github/workflows/scrape.yml)
+# runs `python -m agent.main --report scrape-report.json` at 00:00 and 12:00 UTC, then builds and
+# audits the site and commits src/lib/jobs.json, src/lib/closed-jobs.json and agent/state/.
+# One run: scraper.scrape_all_jobs (feeds) -> merge_jobs (dedup, age and expiry filter) ->
+# lifecycle.run_lifecycle (closures, link checks, tombstones, archive outbox) -> write files.
+# jobs.json is a JSON array of flat job dicts (fields: see normalize.normalize_job), newest first.
 import argparse
 import json
 import logging
@@ -45,6 +51,7 @@ def save_jobs(jobs):
     logger.info("Saved %s jobs to %s", len(jobs), JOBS_FILE)
 
 
+# A missing, unparseable or future date is never recent, so an undated job never enters the snapshot.
 def is_recent(date_str, max_days=MAX_JOB_AGE_DAYS, now=None):
     now = now or datetime.now(timezone.utc)
     parsed = parse_relative_date(date_str, now=now)
@@ -54,10 +61,19 @@ def is_recent(date_str, max_days=MAX_JOB_AGE_DAYS, now=None):
     return timedelta(0) <= age <= timedelta(days=max_days)
 
 
+# Dedup plus the age/expiry filter. `existing` (the current snapshot) is replayed before
+# `incoming` (this run's feed records), so for a listing in both, feed values win field by field
+# and fields the feed omits keep their snapshot values.
+# Two records are the same listing when their canonical URL keys match (normalize.canonical_key)
+# or, when the record has a source_id, when (source, source_id) matches an earlier record. The
+# second rule lets a listing whose URL changed replace its old entry instead of duplicating it.
+# A record that is not recent or whose valid_through has passed is dropped together with the
+# version it would have replaced; lifecycle.run_lifecycle then records those as aged/expired.
+# Returns the merged list sorted newest first (posted_at, else updated_at).
 def merge_jobs(existing, incoming, now=None):
     now = now or datetime.now(timezone.utc)
     jobs = {}
-    source_ids = {}
+    source_ids = {}  # (source, source_id) -> the key that listing was last filed under
     for job in [*existing, *incoming]:
         if not valid_job(job):
             continue
@@ -75,6 +91,7 @@ def merge_jobs(existing, incoming, now=None):
         expires = parse_relative_date(job.get("valid_through") or previous.get("valid_through"), now=now, allow_future=True)
         if expires and datetime.fromisoformat(expires) <= now:
             continue
+        # When the match came through source_id and the URL changed, the new URL is kept.
         normalized = {**previous, **job, "posted_at": posted_at}
         if previous and previous_key == key:
             normalized["url"] = previous["url"]  # Keep URL-derived saved-job IDs stable.
@@ -82,6 +99,7 @@ def merge_jobs(existing, incoming, now=None):
             normalized["updated_at"] = updated_at
         if expires:
             normalized["valid_through"] = expires
+        # Every normalized feed record has last_seen_at. first_seen_at is set once and then kept.
         if job.get("last_seen_at"):
             normalized["first_seen_at"] = previous.get("first_seen_at") or job.get("first_seen_at") or job["last_seen_at"]
         normalized["description"] = clean_html(str(job.get("description") or previous.get("description") or ""))
@@ -129,8 +147,10 @@ def process_all_jobs(test_mode=False, sources=None, max_pages=DEFAULT_MAX_PAGES,
     source_report = {}
     incoming = [] if offline else scrape_all_jobs(sources=sources, max_pages=max_pages, report=source_report, now=now)
     merged = merge_jobs(existing, incoming, now=now)
+    # This run's feed records alone, deduped and filtered: only for the failure check and coverage.
     recent_incoming = merge_jobs([], incoming, now=now)
     report = {
+        # finished_at is stamped after the scrape, before link checks run.
         "finished_at": datetime.now(timezone.utc).isoformat(), "dry_run": test_mode, "offline": offline,
         "clock": now.isoformat(),
         "sources": source_report, "incoming": len(incoming), "recent_incoming": len(recent_incoming),
@@ -141,6 +161,8 @@ def process_all_jobs(test_mode=False, sources=None, max_pages=DEFAULT_MAX_PAGES,
         )},
         "lifecycle": None,
     }
+    # With no usable feed data, raise before anything is written: the workflow step fails and the
+    # committed snapshot stays as it was. Offline runs have no feeds by design and skip this.
     if not offline:
         failure = None
         if not incoming:
@@ -152,6 +174,8 @@ def process_all_jobs(test_mode=False, sources=None, max_pages=DEFAULT_MAX_PAGES,
             raise RuntimeError(failure)
     if link_checks is None:
         link_checks = not test_mode and not offline
+    # lifecycle.json holds per-host link-check back-off. The checker updates state["hosts"] in place;
+    # it is saved below with the rest.
     state = lifecycle.load_state(state_dir)
     checker = None
     if link_checks and not offline:
@@ -174,9 +198,12 @@ def process_all_jobs(test_mode=False, sources=None, max_pages=DEFAULT_MAX_PAGES,
     for line in lines:
         logger.info("lifecycle: %s", line)
     jobs = sorted(result["jobs"], key=lambda job: job.get("posted_at") or job.get("updated_at", ""), reverse=True)
+    # Only offline runs need this: an online run already stopped above unless this run's feed gave
+    # recent records, and a recent listing seen in this run's feed is never closed.
     if offline and not jobs and existing:
         raise RuntimeError("Every listing would close; refusing to write an empty snapshot")
     logger.info("Prepared %s recent jobs (%s incoming records)", len(jobs), len(incoming))
+    # --test still writes the --report file, but no snapshot, tombstone, state or outbox file.
     if not test_mode:
         _step_summary(lines)
         # Order matters: the archive outbox first (never lose a closed record), the snapshot last.
@@ -219,9 +246,13 @@ if __name__ == "__main__":
     else:
         if args.now and not args.offline:
             parser.error("--now is only allowed with --offline")
+        # The environment switch wins over --link-checks.
         if os.environ.get("DEVJOBS_LINK_CHECKS", "").lower() in {"0", "off", "false", "no"}:
             args.link_checks = False
         if args.jobs_file:
+            # Rebinds the module global that load_existing_jobs and save_jobs read. This works because
+            # this block runs as module code of __main__ (python -m agent.main); importers keep the
+            # default path.
             JOBS_FILE = args.jobs_file.resolve()
         clock = datetime.fromisoformat(args.now.replace("Z", "+00:00")) if args.now else None
         if clock and clock.tzinfo is None:
