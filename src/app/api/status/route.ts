@@ -1,9 +1,9 @@
+import index from '@/generated/job-index.json';
 import { getActiveJobs } from '@/shared/catalog';
 
 /**
  * Deploy fingerprint for automation (scripts/seo/notify.ts): which commit is live, when it was
  * built, how many jobs it serves. Prerendered once at build time, so the values describe the build.
- * Exposes only these three fields; nothing else from the environment.
  */
 export const dynamic = 'force-static';
 
@@ -27,6 +27,7 @@ export function GET() {
     {
       commit: buildCommit(),
       builtAt: prerendering ? new Date().toISOString() : null,
+      snapshotAt: (index as { snapshotAt?: string }).snapshotAt ?? null,
       activeJobs: getActiveJobs().length,
     },
     {

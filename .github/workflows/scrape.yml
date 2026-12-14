@@ -43,6 +43,15 @@ jobs:
           cache: npm
       - name: 'SEO gate: install'
         run: npm ci
+      - name: Check listing quality
+        run: node --import tsx scripts/listing-quality.ts > listing-quality.json
+      - name: Keep listing quality report
+        if: always() && hashFiles('listing-quality.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: listing-quality
+          path: listing-quality.json
+          retention-days: 14
       - name: 'SEO gate: build the new snapshot'
         run: npm run build
         env:
