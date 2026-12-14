@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useSyncExternalStore } from 'react';
 import { generateJobSlug, stableId, type JobSummary } from './jobs';
-import { MAX_SKILL_LENGTH, MAX_SKILLS } from './skills';
+import { MAX_SKILL_LENGTH, MAX_SKILLS, uniqueSkills } from './skills';
 
 const EVENT = 'devjobs-storage';
 const STATUS_VALUES = ['saved', 'applied', 'interviewing', 'offer'] as const;
@@ -144,17 +144,25 @@ export function toggleSaved(
   return { jobs: [...current, job], statuses };
 }
 export function validateSkills(value: unknown): string[] {
-  return Array.isArray(value)
-    ? [
-        ...new Set(
-          value
-            .filter((s): s is string => typeof s === 'string')
-            .map((s) => s.trim().toLowerCase())
-            .filter((s) => s.length > 0 && s.length <= MAX_SKILL_LENGTH),
-        ),
-      ].slice(0, MAX_SKILLS)
-    : [];
+  if (!Array.isArray(value)) return [];
+  return uniqueSkills(
+    value
+      .filter((s): s is string => typeof s === 'string')
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => s.length > 0 && s.length <= MAX_SKILL_LENGTH),
+  ).slice(0, MAX_SKILLS);
 }
+
+// All save buttons observe the same serialized list. Decode once per storage change.
+let lastSaved: { raw: string; jobs: JobSummary[] } | undefined;
+function savedSnapshot() {
+  const raw = read('savedJobs');
+  if (lastSaved?.raw !== raw) lastSaved = { raw, jobs: validateSavedJobs(parse(raw)) };
+  return lastSaved.jobs;
+}
+const emptySaved: JobSummary[] = [];
+const serverSaved = () => emptySaved;
+
 function useStorageValue(key: StorageKey) {
   return useSyncExternalStore(
     subscribe,
@@ -163,13 +171,12 @@ function useStorageValue(key: StorageKey) {
   );
 }
 export function useSavedJobs() {
-  const raw = useStorageValue('savedJobs');
+  const savedJobs = useSyncExternalStore(subscribe, savedSnapshot, serverSaved);
   const rawStatuses = useStorageValue('jobStatuses');
-  const savedJobs = useMemo(() => validateSavedJobs(parse(raw)), [raw]);
   const jobStatuses = useMemo(() => validateStatuses(parse(rawStatuses)), [rawStatuses]);
   function toggleSave(job: JobSummary) {
     const statuses = validateStatuses(parse(read('jobStatuses')));
-    const next = toggleSaved(validateSavedJobs(parse(read('savedJobs'))), statuses, job);
+    const next = toggleSaved(savedSnapshot(), statuses, job);
     if (!next || !writeStorage('savedJobs', next.jobs)) return false;
     // Best effort: the job is already saved or removed even if this write fails.
     if (next.statuses !== statuses) writeStorage('jobStatuses', next.statuses);

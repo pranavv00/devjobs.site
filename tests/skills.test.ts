@@ -17,3 +17,10 @@ test('adding skills reports what it cannot keep instead of dropping it', () => {
   // Whatever addSkills accepts survives validation unchanged.
   assert.deepEqual(validateSkills(filled), filled);
 });
+
+test('technology aliases occupy one slot, including skills saved by older versions', () => {
+  assert.deepEqual(addSkills(['go'], 'golang,Python,k8s,kubernetes'), {
+    skills: ['go', 'python', 'k8s'],
+  });
+  assert.deepEqual(validateSkills(['golang', 'go', 'python']), ['golang', 'python']);
+});
