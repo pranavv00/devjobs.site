@@ -424,7 +424,11 @@ test('OpenAPI documents every parameter /api/jobs reads, with enums the parser a
   for (const name of ['skill', 'role', 'country', 'region', 'strict', 'tz', 'tz_only', 'sort'])
     assert.ok(documented.has(name), name);
   // Every documented enum value is accepted by the parser; a bogus value is not.
-  const key: Record<string, string> = { type: 'employmentType', tz_only: 'tzOnly' };
+  const key: Record<string, string> = {
+    type: 'employmentType',
+    tz_only: 'tzOnly',
+    min_pay: 'minPay',
+  };
   for (const parameter of JOBS_API_PARAMETERS) {
     if (!parameter.schema.enum || ['page', 'limit'].includes(parameter.name)) continue;
     for (const value of parameter.schema.enum) {

@@ -4,7 +4,7 @@
  * (src/shared/jobs.ts); tests/seo.test.ts records every parameter the route reads and fails when
  * one is missing here, or when an enum listed here is not accepted by the parser.
  */
-import { SORTS, TIMEZONE_OFFSETS } from '@/shared/jobs';
+import { MIN_PAY_OPTIONS, SORTS, TIMEZONE_OFFSETS } from '@/shared/jobs';
 import { REGIONS } from '@/shared/regions';
 import { TECH_LABELS, ROLE_INFO } from '@/shared/vocabulary';
 import { JOB_SOURCES } from '@/shared/sources';
@@ -113,6 +113,13 @@ export const JOBS_API_PARAMETERS: readonly ApiParameter[] = [
     name: 'tz_only',
     description: '`1`: with `tz`, only listings that state the time zones they accept.',
     schema: { type: 'string', enum: ['1'] },
+  },
+  {
+    name: 'min_pay',
+    description:
+      'Only listings that state yearly pay in US dollars reaching this amount (the top of a range counts). Other currencies and hourly or monthly pay are never converted, so they never match.',
+    schema: { type: 'string', enum: MIN_PAY_OPTIONS },
+    example: '100000',
   },
   {
     name: 'sort',

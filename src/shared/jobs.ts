@@ -247,6 +247,12 @@ export interface JobFilters {
   tz?: number;
   /** `tz_only=1`: with `tz`, hide listings that state no time zones. */
   tzOnly?: boolean;
+  /**
+   * `min_pay=100000`: only listings whose stated annual USD pay reaches this amount (see
+   * `meetsMinPay`). One of `MIN_PAY_OPTIONS`, kept as a string like `days` so the generic facet
+   * controls on /jobs can edit it.
+   */
+  minPay?: string;
 }
 export const DEFAULT_FILTERS: JobFilters = {
   query: '',
@@ -259,6 +265,23 @@ export const DEFAULT_FILTERS: JobFilters = {
   sort: 'newest',
 };
 export const SORTS = ['newest', 'company', 'salary'] as const;
+/**
+ * Thresholds offered by the minimum pay filter (annual USD). A fixed list keeps URLs few and
+ * cacheable and lets the sidebar show a count for each. Add a value here to offer it everywhere.
+ */
+export const MIN_PAY_OPTIONS = ['50000', '80000', '100000', '150000', '200000'] as const;
+/**
+ * Whether a listing's stated pay reaches `min` US dollars a year.
+ *
+ * Uses `annualUsd`, the same number the "Highest pay" sort ranks by: structured USD pay per year,
+ * the top of the range when there is one (a $90k–$120k listing reaches $100k), with source
+ * outliers excluded. Other currencies, hourly or monthly pay and salary text without structured
+ * numbers never match: nothing is converted or estimated, as everywhere else on the site.
+ */
+export function meetsMinPay(job: CatalogJob, min: number): boolean {
+  const usd = annualUsd(job);
+  return usd !== undefined && usd >= min;
+}
 const SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /**
  * A UTC offset in hours ("5.5", "-3.5", "+9", "5.75"), whole quarter hours between −12 and +14.
@@ -343,6 +366,8 @@ export function filtersFromParams(params: URLSearchParams): JobFilters {
     filters.tz = tz;
     if (params.get('tz_only') === '1') filters.tzOnly = true;
   }
+  const minPay = params.get('min_pay') ?? '';
+  if ((MIN_PAY_OPTIONS as readonly string[]).includes(minPay)) filters.minPay = minPay;
   return filters;
 }
 export function filtersToParams(filters: JobFilters): URLSearchParams {
@@ -363,6 +388,7 @@ export function filtersToParams(filters: JobFilters): URLSearchParams {
     params.set('tz', String(filters.tz));
     if (filters.tzOnly) params.set('tz_only', '1');
   }
+  if (filters.minPay) params.set('min_pay', filters.minPay);
   if (filters.sort !== 'newest') params.set('sort', filters.sort);
   return params;
 }
@@ -459,7 +485,8 @@ export type FilterDimension =
   | 'role'
   | 'country'
   | 'region'
-  | 'timezone';
+  | 'timezone'
+  | 'minPay';
 export type JobPredicate = (job: CatalogJob) => boolean;
 
 /** One predicate per active filter, with search terms and regexes compiled once. */
@@ -498,6 +525,10 @@ export function compileFilters(
     const offset = filters.tz;
     const statedOnly = Boolean(filters.tzOnly);
     result.timezone = (job) => timezoneMatch(job, offset) ?? !statedOnly;
+  }
+  if (filters.minPay) {
+    const min = Number(filters.minPay);
+    result.minPay = (job) => meetsMinPay(job, min);
   }
   // Last: Object.values keeps insertion order, so cheap equality checks run first.
   if (terms.length)
