@@ -24,9 +24,10 @@ to teach the site a new technology or role.
 Every page derives its own search data from the listing, with nothing typed by hand:
 
 - **Job pages**: title `{Title} at {Company} · Remote ({where}) · {salary}` (trailing parts are
-  dropped to stay near 60 characters; the job title is never changed), a description built from
-  the facts plus the opening of the listing, and `JobPosting` structured data for Google's job
-  search. `JobPosting` is only added when every required fact is real: a source that allows
+  dropped to stay near 60 characters). Search titles longer than 70 characters are shortened.
+  When titles collide, the page adds location, date, source or a listing reference. The heading
+  and structured data retain the employer's full job title. The description uses
+  the facts plus the opening of the listing. The page adds `JobPosting` structured data when every required fact is real: a source that allows
   redistribution (never Himalayas or Remotive), a real posting date, and eligible countries named
   by the source or by the listing's own location text. A listing open to "Europe" or
   "Worldwide" gets no `JobPosting`, because we will not guess countries. Salary is included only
@@ -121,9 +122,10 @@ by check id with a few examples each. The complete list is in the JSON report: t
 - `sitemap.*`: the sitemap lists something it should not, or is malformed.
 - `links.*`: broken links, or a page reachable by links that the sitemap forgot.
 - `noindex.*`, `robots.*`, `feed.*`, `openapi.*`, `api.*`, `llms.*`: the machine files.
-- Warnings you can expect and ignore: very long job titles from the source
-  (`page.title-length`), two listings from one employer with the same title
-  (`page.duplicate-title`), links to `/saved` and `/matches` (`links.noindex`).
+- `links.noindex` warns about unexpected exclusions. The audit checks that linked personal
+  pages, non-engineering listings and hubs excluded by the catalog keep their `noindex`
+  directive. It reports confirmed exclusions as a note and fails if the directive is missing.
+  Without the catalog, every link to a non-indexed page remains a warning.
 
 Exit codes: `0` no errors, `1` errors (or warnings with `--strict`), `2` usage or setup problem
 (no build, port taken).

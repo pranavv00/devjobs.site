@@ -20,6 +20,7 @@ import {
   jobSchema,
   serializeJsonLd,
 } from '@/shared/seo';
+import { jobQualifier } from '@/shared/job-qualifiers';
 import { isIndexableJob } from '@/shared/indexability';
 import { companyHref, hubLinksForJob } from '@/shared/hubs';
 import { relatedJobs } from '@/shared/related-jobs';
@@ -54,10 +55,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (slug !== job.slug) permanentRedirect(`/jobs/${job.slug}`);
   // Listing records no longer carry excerpts; the detail chunk is cached for the page body.
   const full = await loadJob(job);
+  const qualifier = jobQualifier(job, getActiveJobs());
   return pageMetadata({
-    title: jobPageTitle(full),
+    title: jobPageTitle(full, qualifier),
     absoluteTitle: true,
-    description: jobPageDescription(full, full.excerpt),
+    description: jobPageDescription(full, full.excerpt, qualifier),
     path: `/jobs/${job.slug}`,
     // A duplicate found on a second board consolidates into its primary listing. It is not also
     // marked noindex: noindex plus a canonical elsewhere sends search engines conflicting signals.

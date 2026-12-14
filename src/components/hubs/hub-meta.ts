@@ -4,6 +4,7 @@ import { SITE_URL, absoluteUrl, breadcrumbSchema } from '@/shared/seo';
 import {
   feedPath,
   hasFeed,
+  hubConfig,
   pageDescription,
   pageNames,
   pageTitle,
@@ -12,9 +13,11 @@ import {
 
 /** Page metadata for a registry page: templated title and description, robots, canonical, feed. */
 export function hubMetadata(page: HubPage): Metadata {
+  const title = pageTitle(page);
   return withFeed(
     pageMetadata({
-      title: pageTitle(page),
+      title,
+      absoluteTitle: title.length > hubConfig.TITLE_MAX,
       description: pageDescription(page),
       path: page.path,
       noindex: !page.indexable,

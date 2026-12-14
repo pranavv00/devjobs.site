@@ -667,6 +667,26 @@ const auditOptions = (base: string): AuditOptions => ({
   log: () => {},
 });
 
+test('declared noindex pages remain reachable and must retain the directive', async () => {
+  const routes = fixtureSite();
+  const { server, base } = await serve(routes);
+  try {
+    const catalog = {
+      ...fixtureCatalog,
+      expectedNoindex: new Set(['/saved', '/jobs/sales-lead-acme-2']),
+    };
+    const options = { ...auditOptions(base), strict: true };
+    const report = await runAudit(options, catalog);
+    assert.equal(report.exitCode, 0, renderText(report));
+    assert.ok(report.findings.some((f) => f.check === 'links.expected-noindex'));
+    routes.set('/saved', { body: page({ path: '/saved' }) });
+    const broken = await runAudit(options, catalog);
+    assert.ok(errors(broken.findings, 'noindex.indexable').some((f) => f.url === `${SITE}/saved`));
+  } finally {
+    server.close();
+  }
+});
+
 test('end to end: a healthy fixture site passes the gate', async () => {
   const { server, base } = await serve(fixtureSite());
   try {

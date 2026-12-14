@@ -212,11 +212,8 @@ export function eligibilityLabel(
 }
 
 export const TITLE_TARGET = 60;
-/**
- * "{Title} at {Company} · Remote ({Eligibility}) · {salary}". Trailing parts are dropped first
- * (salary, then eligibility, then "Remote") to stay near 60 characters; the title and company are
- * never shortened or rewritten.
- */
+const TITLE_LIMIT = 70;
+
 export function jobPageTitle(
   job: Pick<
     Job,
@@ -229,8 +226,13 @@ export function jobPageTitle(
     | 'worldwide'
     | 'countries'
   >,
+  qualifier = '',
 ): string {
-  const head = `${job.title} at ${job.company}`;
+  const suffix = qualifier ? ` · ${qualifier}` : '';
+  const budget = TITLE_LIMIT - suffix.length - ' at '.length;
+  const company = clampText(job.company, Math.max(18, budget - Math.max(24, job.title.length)));
+  const head = `${clampText(job.title, budget - company.length)} at ${company}`;
+  if (suffix) return head + suffix;
   const place = eligibilityLabel(job);
   const salary = shortSalary(job);
   const candidates = [
@@ -255,7 +257,7 @@ export const DESCRIPTION_TARGET = 160;
 export function clampText(text: string, max: number): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean.length <= max) return clean;
-  const cut = clean.slice(0, max - 1);
+  const cut = clean.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '');
   const space = cut.lastIndexOf(' ');
   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,.;:–-]+$/, '')}…`;
 }
@@ -274,12 +276,13 @@ export function jobPageDescription(
     | 'employmentType'
   >,
   excerpt: string,
+  qualifier = '',
 ): string {
   const place = eligibilityLabel(job);
   // Role and company lead: employers reuse one boilerplate opening across all their listings,
   // so without them descriptions of different roles at one company would be identical.
   const facts = [
-    `${job.title} at ${job.company}`,
+    qualifier ? jobPageTitle(job, qualifier) : `${job.title} at ${job.company}`,
     place ? `Remote (${place})` : 'Remote',
     EMPLOYMENT_LABELS[job.employmentType] ?? '',
     shortSalary(job),

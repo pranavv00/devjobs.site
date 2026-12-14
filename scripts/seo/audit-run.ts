@@ -66,6 +66,7 @@ export interface AuditOptions {
 
 /** What the audit needs from the job catalog; tests substitute a fixture. */
 export interface AuditCatalog {
+  expectedNoindex?: ReadonlySet<string>;
   listing(slug: string): { source: string; indexable: boolean; reason?: string } | undefined;
   examples: { duplicate?: string; nonEngineering?: string };
   canSyndicate(source: string): boolean;
@@ -74,12 +75,13 @@ export interface AuditCatalog {
 
 /** The real catalog from src/generated (requires `npm run data`). */
 export async function loadCatalog(): Promise<AuditCatalog> {
-  const [catalog, indexability, sources, taxonomy, vocabulary] = await Promise.all([
+  const [catalog, indexability, sources, taxonomy, vocabulary, hubs] = await Promise.all([
     import('../../src/shared/catalog'),
     import('../../src/shared/indexability'),
     import('../../src/shared/sources'),
     import('../../src/shared/taxonomy'),
     import('../../src/shared/vocabulary'),
+    import('../../src/shared/hub-registry'),
   ]);
   const all = catalog.getAllJobs();
   const bySlug = new Map(all.map((job) => [job.slug, job]));
@@ -91,6 +93,18 @@ export async function loadCatalog(): Promise<AuditCatalog> {
         ? `duplicate of ${job.duplicateOf}`
         : `role "${job.role ?? 'none'}" is not an engineering role`;
   return {
+    expectedNoindex: new Set([
+      '/matches',
+      '/saved',
+      ...catalog
+        .getActiveJobs()
+        .filter((job) => !indexability.isIndexableJob(job))
+        .map((job) => `/jobs/${job.slug}`),
+      ...hubs
+        .allHubPages()
+        .filter((page) => !page.indexable)
+        .map((page) => page.path),
+    ]),
     listing(slug) {
       const job = bySlug.get(slug);
       if (!job) return undefined;
@@ -507,6 +521,7 @@ export async function runAudit(
     frontier = next;
   }
   const broken = new Map<string, string[]>();
+  let intentionalNoindex = 0;
   for (const [target, from] of referrers) {
     if (!depth.has(target)) continue;
     const page = await get(target);
@@ -529,7 +544,16 @@ export async function runAudit(
     const facts = factsOf(page);
     if (!facts) continue;
     const noindex = isNoindex(facts, page.xRobotsTag);
-    if (noindex && fromIndexable.length)
+    const expected = catalog?.expectedNoindex?.has(target.slice(CANONICAL_ORIGIN.length));
+    if (expected && !noindex)
+      add({
+        level: 'error',
+        check: 'noindex.indexable',
+        message: 'Linked page is missing its required noindex directive',
+        url: target,
+      });
+    if (expected && noindex && fromIndexable.length) intentionalNoindex++;
+    if (!expected && noindex && fromIndexable.length)
       add({
         level: 'warning',
         check: 'links.noindex',
@@ -557,6 +581,12 @@ export async function runAudit(
     });
   }
   stats.crawl = { seeds: seeds.length, fetched: depth.size, skippedByRobots, limitReached };
+  if (intentionalNoindex)
+    add({
+      level: 'info',
+      check: 'links.expected-noindex',
+      message: `${intentionalNoindex} linked pages match the catalog's noindex policy`,
+    });
   if (limitReached)
     add({
       level: 'warning',
@@ -728,7 +758,7 @@ Checks a production build the way search engines see it. Without --base-url it s
   --strict             Warnings also fail the run
   --report <file>      JSON report (default .seo-state/seo-audit.json)
   --crawl-depth <n>    Link-crawl depth from the home and landing pages (default 3)
-  --crawl-limit <n>    Most URLs the crawl visits (default 5000)
+  --crawl-limit <n>    Most URLs the crawl visits (default 15000)
   --concurrency <n>    Parallel requests (default 8)
   --no-catalog         Do not cross-check against this checkout's job data
   -h, --help           Show this help
@@ -907,7 +937,7 @@ export async function main(
       newest: 150,
       hashed: 150,
       crawlDepth: positive('--crawl-depth', values['crawl-depth'], 3),
-      crawlLimit: positive('--crawl-limit', values['crawl-limit'], 5000),
+      crawlLimit: positive('--crawl-limit', values['crawl-limit'], 15000),
       concurrency: Math.max(1, positive('--concurrency', values.concurrency, 8)),
       reportPath,
       summaryPath: env.GITHUB_STEP_SUMMARY || null,

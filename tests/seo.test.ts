@@ -56,6 +56,7 @@ test('related jobs prefer role overlap and use recency to break equal relevance'
 // ---------------------------------------------------------------------------------------------
 // Machine-facing SEO: JobPosting, page metadata, robots.txt, OpenAPI, next.config.
 // ---------------------------------------------------------------------------------------------
+import { jobQualifier } from '../src/shared/job-qualifiers';
 import { normalizeJobs } from '../src/shared/data';
 import type { Job } from '../src/shared/jobs';
 import {
@@ -194,7 +195,9 @@ test('job page title keeps title and company, dropping trailing parts to stay ne
   assert.ok(title.length <= TITLE_TARGET, title);
   assert.ok(!title.includes('USD'), 'salary is dropped first');
   const huge = make({ title: 'A'.repeat(80) });
-  assert.equal(jobPageTitle(huge), `${'A'.repeat(80)} at Acme`, 'never truncates the title');
+  assert.ok(jobPageTitle(huge).length <= 70);
+  assert.match(jobPageTitle(huge), /… at Acme$/);
+  assert.equal(huge.title, 'A'.repeat(80));
   const unknown = make({ applicant_countries: [], location: 'Remote', title: 'Go Engineer' });
   assert.ok(jobPageTitle(unknown).startsWith('Go Engineer at Acme · Remote'));
   assert.ok(!jobPageTitle(unknown).includes('('), 'no invented eligibility');
@@ -202,6 +205,30 @@ test('job page title keeps title and company, dropping trailing parts to stay ne
     jobPageTitle(make({ applicant_countries: [], location: 'Worldwide', title: 'Go Dev' })),
     /Remote \(Worldwide\)/,
   );
+});
+
+test('openings with the same employer, role and copy have distinct search snippets', () => {
+  const jobs = Array.from({ length: 6 }, (_, detail) => ({
+    ...make({
+      url: `https://example.com/jobs/${detail}`,
+      title: 'Senior Backend Engineer, Distributed Systems and Cloud Infrastructure',
+    }),
+    detail,
+    role: 'backend',
+  }));
+  const titles = new Set<string>();
+  const descriptions = new Set<string>();
+  for (const job of jobs) {
+    const qualifier = jobQualifier(job, jobs);
+    const title = jobPageTitle(job, qualifier);
+    assert.ok(title.length <= 70 && title.includes(' at Acme'), title);
+    assert.equal(jobSchema(job)?.title, job.title);
+    titles.add(title);
+    descriptions.add(jobPageDescription(job, job.excerpt, qualifier));
+  }
+  assert.equal(titles.size, jobs.length);
+  assert.equal(descriptions.size, jobs.length);
+  assert.equal(jobQualifier(jobs[0], [jobs[0]]), undefined);
 });
 
 test('job page description: role, company and facts, then the excerpt, within 160 characters', () => {
