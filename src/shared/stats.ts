@@ -8,7 +8,7 @@
  *
  * Countries are strict (jobs that list the country); worldwide jobs are reported separately.
  */
-import type { CatalogJob } from './jobs';
+import { hasOutlierAnnualUsd, type CatalogJob } from './jobs';
 import { REGIONS, regionsOfCountry, relatedRegions } from './regions';
 
 const DAY = 86_400_000;
@@ -118,10 +118,6 @@ function tally(map: Map<string, number>, key: string | undefined) {
   if (key) map.set(key, (map.get(key) ?? 0) + 1);
 }
 
-/** Plausible annual USD pay; outside it a posting is excluded (also from JobPosting, seo.ts). */
-export const MIN_ANNUAL = 10_000,
-  MAX_ANNUAL = 1_000_000;
-
 export function salaryStats(jobs: CatalogJob[], minSample = 10): SalaryStats {
   // Exact ratio: callers round once for display (a pre-rounded share rounds twice: 38.46 % → 0.385 → 39 %).
   const share = (n: number) => (jobs.length ? n / jobs.length : 0);
@@ -141,8 +137,7 @@ export function salaryStats(jobs: CatalogJob[], minSample = 10): SalaryStats {
       otherUnits++;
       continue;
     }
-    const bounds = [pay.min, pay.max].filter((v): v is number => v !== undefined);
-    if (bounds.some((v) => v < MIN_ANNUAL || v > MAX_ANNUAL)) {
+    if (hasOutlierAnnualUsd(pay)) {
       excluded++;
       continue;
     }

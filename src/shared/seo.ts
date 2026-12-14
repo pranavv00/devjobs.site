@@ -1,8 +1,7 @@
-import { generateJobSlug, type Job, type JobSummary } from './jobs';
+import { generateJobSlug, hasOutlierAnnualUsd, type Job, type JobSummary } from './jobs';
 import { isIndexableJob } from './indexability';
 import { countryByCode } from './locations';
 import { canSyndicate } from './sources';
-import { MAX_ANNUAL, MIN_ANNUAL } from './stats';
 
 export const SITE_URL = 'https://www.devjobs.site';
 export const SITE_NAME = 'DevJobs';
@@ -103,14 +102,7 @@ function baseSalary(job: Job) {
   if (!pay || !/^[A-Z]{3}$/.test(pay.currency) || !SALARY_UNITS.has(pay.period)) return undefined;
   const { min, max } = pay;
   if (!min && !max) return undefined;
-  // The same plausibility rule as the salary statistics (stats.ts): an annual US dollar amount
-  // below $10k or above $1M is a source error (e.g. "130–150" a year), not something to tell Google.
-  if (
-    pay.currency === 'USD' &&
-    pay.period === 'YEAR' &&
-    [min, max].some((value) => value && (value < MIN_ANNUAL || value > MAX_ANNUAL))
-  )
-    return undefined;
+  if (hasOutlierAnnualUsd(pay)) return undefined;
   return {
     '@type': 'MonetaryAmount',
     currency: pay.currency,

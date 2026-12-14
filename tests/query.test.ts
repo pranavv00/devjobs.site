@@ -503,3 +503,15 @@ test('time zone facets: per-offset fits ignore the time zone filter itself; unst
   assert.equal(go.timezoneUnstated, 1);
   assert.equal(go.timezone['-5'], undefined);
 });
+
+test('highest pay keeps source outliers visible but out of the comparable USD tier', () => {
+  const high = job({
+    salaryDetails: { min: 170_000, max: 200_000_000, currency: 'USD', period: 'YEAR' },
+  });
+  const low = job({ salaryDetails: { min: 150, max: 300_000, currency: 'USD', period: 'YEAR' } });
+  const valid = job({ salaryDetails: { max: 190_000, currency: 'USD', period: 'YEAR' } });
+  assert.deepEqual(
+    sortJobs([high, low, valid], 'salary').map((j) => j.id),
+    [valid.id, high.id, low.id],
+  );
+});

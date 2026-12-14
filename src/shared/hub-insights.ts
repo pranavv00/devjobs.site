@@ -3,6 +3,7 @@
  * the landing pages (engineering live primaries). Server only.
  */
 import type { IndexedJob } from './catalog';
+import { hasOutlierAnnualUsd } from './jobs';
 import { countryByCode } from './locations';
 import { JOB_SOURCES } from './sources';
 import { jobStats, salaryStats, type JobStats, type SalaryStats } from './stats';
@@ -97,7 +98,7 @@ export function payBands(jobs: IndexedJob[]): { bands: Band[]; n: number } {
     const pay = job.salaryDetails;
     if (!pay || pay.currency !== 'USD' || pay.period !== 'YEAR') continue;
     if (pay.min === undefined || pay.max === undefined) continue;
-    if ([pay.min, pay.max].some((v) => v < 10_000 || v > 1_000_000)) continue;
+    if (hasOutlierAnnualUsd(pay)) continue;
     midpoints.push((pay.min + pay.max) / 2);
   }
   const n = midpoints.length;

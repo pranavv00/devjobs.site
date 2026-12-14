@@ -508,10 +508,19 @@ export function compileFilters(
   return result;
 }
 
+export function hasOutlierAnnualUsd(pay: SalaryDetails): boolean {
+  return (
+    pay.currency === 'USD' &&
+    pay.period === 'YEAR' &&
+    [pay.min, pay.max].some((value) => value !== undefined && (value < 10_000 || value > 1_000_000))
+  );
+}
+
 /** Comparable annual USD amount (max, else min) for structured pay; undefined otherwise. */
 export function annualUsd(job: CatalogJob): number | undefined {
   const pay = job.salaryDetails;
-  if (!pay || pay.currency !== 'USD' || pay.period !== 'YEAR') return undefined;
+  if (!pay || pay.currency !== 'USD' || pay.period !== 'YEAR' || hasOutlierAnnualUsd(pay))
+    return undefined;
   return pay.max ?? pay.min;
 }
 const collator = new Intl.Collator();
