@@ -45,3 +45,21 @@ test('alerts return the latest eligible matches, independent of sort and page', 
     assert.doesNotMatch(await restricted.text(), /<item>/);
   }
 });
+
+test('header links to on-demand routes do not prefetch them (each prefetch is a Worker render)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { PRIMARY_NAV } = await import('../src/components/site/nav-config');
+  for (const link of PRIMARY_NAV.filter((item) => item.live && !item.external)) {
+    const page = await readFile(
+      new URL(`../src/app${link.href}/page.tsx`, import.meta.url),
+      'utf8',
+    );
+    const onDemand = /\bsearchParams\b|force-dynamic/.test(page);
+    assert.equal(Boolean(link.dynamic), onDemand, `${link.href}: dynamic flag`);
+  }
+  const header = await readFile(
+    new URL('../src/components/site/HeaderNav.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.equal(header.match(/prefetch=\{link\.dynamic \? false : undefined\}/g)?.length, 2);
+});
