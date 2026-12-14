@@ -11,7 +11,7 @@ USER_AGENT = "DevJobs/2.0 (+https://www.devjobs.site/about)"
 DEFAULT_MAX_PAGES = 10
 REQUEST_INTERVAL_SECONDS = 1.1  # minimum gap between feed requests to the same host (http.py)
 MAX_RESPONSE_BYTES = 20 * 1024 * 1024  # counted after decompression
-MAX_DESCRIPTION_CHARACTERS = 60000  # longer cleaned HTML is flattened to plain text and cut
+MAX_DESCRIPTION_CHARACTERS = 60000  # longest cleaned description HTML; see normalize._fit_description
 MAX_RETRIES = 2  # retries after the first attempt, so at most 3 requests per feed URL
 
 # ---------------------------------------------------------------------------------------------
