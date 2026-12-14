@@ -1,0 +1,37 @@
+.alert {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.alert summary,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+}
+.alert summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--color-ink);
+  font-weight: 600;
+  list-style: none;
+}
+.alert summary::-webkit-details-marker {
+  display: none;
+}
+.alert summary::after {
+  content: '+';
+}
+.alert[open] summary::after {
+  content: '−';
+}
+.actions {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-block: var(--space-2);
+}
+.actions a {
+  text-decoration: underline;
+  padding-block: var(--space-3);
+}

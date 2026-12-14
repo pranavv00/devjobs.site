@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
-import type { Job, JobSummary } from '@/shared/jobs';
+import { hasOutlierAnnualUsd, type Job, type JobSummary } from '@/shared/jobs';
 import { Breadcrumbs } from '@/components/ui/PageHeader';
 import { Notice } from '@/components/ui/Notice';
 import { Badge, Chip } from '@/components/ui/Badge';
@@ -183,7 +183,9 @@ export function JobDetail({
                 <span className={place.unknown ? styles.quiet : undefined}>{place.summary}</span>
               </Fact>
               <Fact label="Salary" className={job.salary ? styles.factSalary : undefined}>
-                {job.salary ? (
+                {job.salaryDetails && hasOutlierAnnualUsd(job.salaryDetails) ? (
+                  <span>Check with employer. The reported range looks unusual.</span>
+                ) : job.salary ? (
                   <span className={styles.mono}>{job.salary}</span>
                 ) : (
                   <span className={styles.quiet}>Not disclosed</span>
@@ -249,6 +251,14 @@ export function JobDetail({
       </div>
 
       <div className={styles.main}>
+        {confirmed && !job.archived && now - Date.parse(confirmed) >= 7 * 86_400_000 && (
+          <div className={styles.notice}>
+            <Notice compact>
+              Last confirmed on <time dateTime={confirmed}>{absoluteDate(confirmed)}</time>. Check
+              that the role is still open before preparing your application.
+            </Notice>
+          </div>
+        )}
         <section
           className={styles.eligibility}
           aria-labelledby="eligibility-heading"

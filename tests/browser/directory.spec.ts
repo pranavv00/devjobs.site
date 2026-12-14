@@ -340,3 +340,21 @@ test('directory: the browser time zone is suggested, applied only when picked', 
   await expect(page).not.toHaveURL(/tz=/);
   await context.close();
 });
+
+test('mobile RSS alerts follow applied filters and work without clipboard access', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'clipboard', { value: undefined }),
+  );
+  await page.goto('/jobs?skill=python&salary=1&sort=company&page=2');
+  await page.getByText('Get job alerts via RSS').click();
+  const link = page.getByRole('link', { name: 'Open RSS feed' });
+  await expect(link).toHaveAttribute('href', '/api/alerts?salary=1&skill=python');
+  await page.getByRole('button', { name: 'Copy feed link' }).click();
+  await expect(page.getByText('Copy the Open RSS feed link manually.')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.goto('/jobs?source=Himalayas');
+  await expect(page.getByText('Get job alerts via RSS')).toHaveCount(0);
+});

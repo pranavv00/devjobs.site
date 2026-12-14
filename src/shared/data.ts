@@ -6,6 +6,7 @@ import {
   DAY,
   MAX_JOB_AGE_DAYS,
   generateJobSlug,
+  hasOutlierAnnualUsd,
   legacyJobSlug,
   parseOffsets,
   stableId,
@@ -181,7 +182,8 @@ export function normalizeJobs(input: unknown, now = Date.now()): Job[] {
         source: string(raw.source) || 'External job board',
         posted_at,
         ...(!publication && update ? { dateKind: 'updated' as const } : {}),
-        salary: plainText(string(raw.salary)),
+        salary:
+          salaryDetails && hasOutlierAnnualUsd(salaryDetails) ? '' : plainText(string(raw.salary)),
         location,
         description,
         excerpt: (plainText(string(raw.source_excerpt)) || description)

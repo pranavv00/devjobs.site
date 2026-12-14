@@ -449,3 +449,12 @@ test('API and OpenAPI responses are marked noindex', async () => {
   const api = await jobsApi(new Request('https://www.devjobs.site/api/jobs?limit=1'));
   assert.equal(api.headers.get('x-robots-tag'), 'noindex');
 });
+
+test('unreliable annual ranges never become salary claims in job summaries or snippets', () => {
+  const outlier = make({ salary_min: 130, salary_max: 150, salary: 'USD 130 – 150 / year' });
+  assert.equal(outlier.salary, '');
+  assert.equal(outlier.salaryDetails?.min, 130);
+  assert.doesNotMatch(jobPageDescription(outlier, ''), /USD/);
+  assert.ok(!('baseSalary' in jobSchema(outlier)!));
+  assert.equal(make().salary, RAW.salary);
+});
