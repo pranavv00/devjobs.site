@@ -6,6 +6,8 @@
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-11-27",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Workers Builds runs `wrangler preview` for pull requests.
+  "previews": {},
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS",
