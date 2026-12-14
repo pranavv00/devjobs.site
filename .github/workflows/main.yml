@@ -25,6 +25,8 @@ jobs:
       - run: npm run build
         env:
           DEVJOBS_TARGET: next
+      - name: Verify the build leaves tracked files unchanged
+        run: git diff --exit-code HEAD --
       # The SEO gate (docs/SEO-AUTOPILOT.md): starts the built site and checks every page type,
       # the sitemap, robots.txt, feeds and structured data. Errors fail the run; warnings do not.
       - name: SEO audit

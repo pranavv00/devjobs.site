@@ -17,7 +17,7 @@
     "deploy:cloudflare": "npm run build:cloudflare && wrangler deploy",
     "lint": "eslint . --max-warnings=0",
     "pretypecheck": "npm run data",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "pretest": "npm run data",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:browser": "playwright test",
@@ -45,11 +45,14 @@
     "eslint": "9.39.5",
     "eslint-config-next": "^16.4.6",
     "prettier": "3.9.4",
-    "tsx": "4.21.0",
+    "tsx": "4.23.16",
     "typescript": "5.9.3",
     "wrangler": "^4.169.1"
   },
   "overrides": {
-    "postcss": "^8.5.28"
+    "postcss": "^8.5.28",
+    "@node-minify/terser": {
+      "terser": "5.51.4"
+    }
   }
 }
