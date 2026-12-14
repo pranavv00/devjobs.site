@@ -64,46 +64,6 @@ export function canonicalHostRedirects(env = process.env) {
   ];
 }
 
-/**
- * Query parameters that change what the jobs directory shows: every key `filtersToParams`
- * (src/shared/jobs.ts) writes, plus `page`. tests/jobs.test.ts fails if a filter is added there
- * and is missing here.
- */
-export const JOBS_QUERY_KEYS = [
-  'q',
-  'location',
-  'experience',
-  'type',
-  'days',
-  'salary',
-  'source',
-  'sort',
-  'skill',
-  'role',
-  'country',
-  'region',
-  'strict',
-  'tz',
-  'tz_only',
-  'page',
-];
-
-/**
- * /jobs with no filters is a prerendered page served from the cache; /jobs with any directory
- * parameter is rewritten to /jobs/search, which renders on demand. On Cloudflare's free Workers
- * plan a request gets 10 ms of CPU: a cache hit fits, a server render of the directory (about
- * 40 ms warm, several hundred on a cold isolate) does not. The header's "Jobs" link prefetches
- * /jobs on every page view, so keeping it static removes one server render per page view.
- * Unknown parameters (utm_*, fbclid) stay on the cached page, which ignores them.
- */
-export function jobsSearchRewrites() {
-  return JOBS_QUERY_KEYS.map((key) => ({
-    source: '/jobs',
-    has: [{ type: 'query', key }],
-    destination: '/jobs/search',
-  }));
-}
-
 const config = {
   poweredByHeader: false,
   htmlLimitedBots,
@@ -117,10 +77,6 @@ const config = {
     '/api/jobs': ['./src/generated/job-details/**'],
   },
   reactStrictMode: true,
-  async rewrites() {
-    // beforeFiles: checked before the /jobs page itself would match.
-    return { beforeFiles: jobsSearchRewrites(), afterFiles: [], fallback: [] };
-  },
   async redirects() {
     return [
       ...canonicalHostRedirects(),

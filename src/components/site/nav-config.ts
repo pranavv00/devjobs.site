@@ -13,6 +13,12 @@ export interface NavLink {
   external?: boolean;
   /** Path prefixes that mark this item as current (defaults to href). */
   match?: string[];
+  /**
+   * The target renders on demand (it reads the query string), so the header link must not
+   * prefetch it: a prefetch of a dynamic route is a server render on the Worker, and the header
+   * is on every page. Static targets are prefetched from the cache, which costs next to nothing.
+   */
+  dynamic?: boolean;
 }
 
 export interface NavGroup {
@@ -21,7 +27,7 @@ export interface NavGroup {
 }
 
 export const PRIMARY_NAV: NavLink[] = [
-  { href: '/jobs', label: 'Jobs', live: true, match: ['/jobs'] },
+  { href: '/jobs', label: 'Jobs', live: true, match: ['/jobs'], dynamic: true },
   { href: '/remote-jobs', label: 'Browse', live: true },
   { href: '/companies', label: 'Companies', live: true },
   { href: '/insights', label: 'Insights', live: true, match: ['/insights', '/salaries'] },

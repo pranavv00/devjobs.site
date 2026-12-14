@@ -19,6 +19,7 @@ export function PrimaryNav() {
           <li key={link.href}>
             <Link
               href={link.href}
+              prefetch={link.dynamic ? false : undefined}
               className={styles.navLink}
               aria-current={isCurrent(link, pathname) ? 'page' : undefined}
             >
@@ -94,6 +95,7 @@ export function MobileMenu() {
             <li key={link.href}>
               <Link
                 href={link.href}
+                prefetch={link.dynamic ? false : undefined}
                 className={styles.menuLink}
                 aria-current={isCurrent(link, pathname) ? 'page' : undefined}
               >
