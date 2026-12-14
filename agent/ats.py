@@ -38,7 +38,11 @@ GREENHOUSE_URL = "https://boards-api.greenhouse.io/v1/boards/{board}/jobs"
 LEVER_URL = "https://api.lever.co/v0/postings/{board}"
 ASHBY_URL = "https://api.ashbyhq.com/posting-api/job-board/{board}"
 
-REMOTE_WORD = re.compile(r"\bremote\b", re.IGNORECASE)
+# "Home based" is Canonical's word for remote. "Distributed" is Cloudflare's, but it is an ordinary
+# English word, so it counts only as a whole location entry ("Distributed", "Distributed; Hybrid"),
+# never inside a longer phrase. Both seen on the live boards on 2026-12-14.
+REMOTE_WORD = re.compile(r"\b(remote|home[- ]based)\b", re.IGNORECASE)
+REMOTE_ENTRY = re.compile(r"(?:^|[;|])\s*distributed\s*(?=$|[;|])", re.IGNORECASE)
 NOT_REMOTE_WORDS = re.compile(r"\b(hybrid|on-?site|in[- ]office|office[- ]based)\b", re.IGNORECASE)
 
 
@@ -47,7 +51,8 @@ def says_remote(location):
     "Hybrid - Remote/London": no; "San Francisco": no). Used only when the ATS has no workplace
     field of its own, so an unclear location keeps the listing off the site rather than on it."""
     location = text(location) if isinstance(location, str) else ""
-    return bool(REMOTE_WORD.search(location)) and not NOT_REMOTE_WORDS.search(location)
+    names_remote = REMOTE_WORD.search(location) or REMOTE_ENTRY.search(location)
+    return bool(names_remote) and not NOT_REMOTE_WORDS.search(location)
 
 
 def board_url(template, board):

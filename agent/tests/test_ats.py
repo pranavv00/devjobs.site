@@ -218,9 +218,12 @@ class BoardTests(unittest.TestCase):
                 self.assertTrue(entry["company"].strip(), entry)
 
     def test_says_remote(self):
-        for location in ("Remote", "Remote, US", "United States (Remote)", "Remote-friendly, EMEA"):
+        for location in ("Remote", "Remote, US", "United States (Remote)", "Remote-friendly, EMEA",
+                         "Home Based - EMEA", "Distributed", "Distributed; Remote US"):
             self.assertTrue(ats.says_remote(location), location)
-        for location in ("", "Hybrid - Remote/London", "Remote or on-site, NYC", "New York", "In-office, Remote option"):
+        for location in ("", "Hybrid - Remote/London", "Remote or on-site, NYC", "New York", "In-office, Remote option",
+                         "Distributed; Hybrid", "Home Based - APAC; Office Based - Beijing, China",
+                         "Distributed Systems Lab, Austin"):
             self.assertFalse(ats.says_remote(location), location)
 
 
