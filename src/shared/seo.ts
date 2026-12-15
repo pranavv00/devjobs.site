@@ -143,9 +143,11 @@ export function jobSchema(job: Job) {
     return null;
   const salary = baseSalary(job);
   // Google asks for an expiry date so it can drop the job when it stops taking applicants. Few
-  // sources send one, so use the moment this page closes on its own: the source's date or the
-  // age limit (MAX_JOB_AGE_DAYS), whichever is first. From then on the URL serves the closed page
-  // with no JobPosting (ClosedJob.tsx), so the markup never says a closed job is still open.
+  // sources send one, so use the moment this listing closes on its own: the source's date or the
+  // age limit (MAX_JOB_AGE_DAYS), whichever is first. The page itself switches to the closed page
+  // (no JobPosting, ClosedJob.tsx) at the next catalog refresh after that (catalog.ts#catalogNow),
+  // so for a few hours an open page can carry a validThrough just past. Google reads that as
+  // expired, which is the right answer; the CI audit pins its clock to the catalog's and passes.
   const closes = closesAt(job);
   const validThrough = closes === undefined ? undefined : new Date(closes).toISOString();
   return {

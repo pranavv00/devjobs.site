@@ -76,9 +76,10 @@ export function isLiveTombstone(job: Pick<ClosedJob, 'expiresAt'>, now = Date.no
  * whichever comes first. undefined when neither date is usable.
  *
  * This is the same instant `closureOf` reports as `closedAt` for a listing with a valid
- * `posted_at`; the JobPosting `validThrough` (seo.ts#jobSchema) uses it so Google drops the job
- * when the page closes. Keep the two in step if the closing rule changes (tests/seo.test.ts
- * checks they agree).
+ * `posted_at`, and the one the catalog's open/closed rule (data.ts isClosed, catalog.ts
+ * isArchived) switches at. The JobPosting `validThrough` (seo.ts#jobSchema) uses it so Google
+ * drops the job when the listing closes. Keep them in step if the closing rule changes
+ * (tests/seo.test.ts checks they agree).
  */
 export function closesAt(
   job: Pick<JobSummary, 'posted_at'> & { validThrough?: string },

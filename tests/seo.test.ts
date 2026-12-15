@@ -185,11 +185,16 @@ test('JobPosting validThrough is when the page closes, so Google never sees a cl
     jobSchema(make({ valid_through: 'next month' }))!.validThrough,
     '2026-11-19T10:00:00.000Z',
   );
-  // Same instant the listing closes (closed-jobs.ts#closureOf): open just before, closed at it.
+  // Same instant the listing closes: still open just before it and closed just after it, both for
+  // the catalog's rule (`archived` from normalizeJobs, as in data.ts/catalog.ts) and for the
+  // tombstone's closedAt (closed-jobs.ts#closureOf).
   for (const fields of [{}, { valid_through: '2026-11-01T00:00:00Z' }]) {
     const job = make(fields);
     const at = closesAt(job)!;
     assert.equal(jobSchema(job)!.validThrough, new Date(at).toISOString());
+    const listing = { ...RAW, ...fields };
+    assert.equal(normalizeJobs([listing], at - 1)[0].archived, false);
+    assert.equal(normalizeJobs([listing], at + 1)[0].archived, true);
     assert.equal(closureOf(job, at - 1), undefined);
     assert.equal(closureOf(job, at)?.closedAt, new Date(at).toISOString());
   }
