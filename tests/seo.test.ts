@@ -57,6 +57,7 @@ test('related jobs prefer role overlap and use recency to break equal relevance'
 // Machine-facing SEO: JobPosting, page metadata, robots.txt, OpenAPI, next.config.
 // ---------------------------------------------------------------------------------------------
 import { jobQualifier } from '../src/shared/job-qualifiers';
+import { closesAt, closureOf } from '../src/shared/closed-jobs';
 import { normalizeJobs } from '../src/shared/data';
 import type { Job } from '../src/shared/jobs';
 import {
@@ -102,7 +103,7 @@ const make = (fields: Record<string, unknown> = {}): Job =>
   normalizeJobs([{ ...RAW, ...fields }], NOW)[0];
 
 test('JobPosting follows Google’s documented shape with only source facts', () => {
-  const job = make({ valid_through: '2026-11-30T00:00:00Z' });
+  const job = make({ valid_through: '2026-11-12T00:00:00Z' });
   const schema = jobSchema(job)!;
   assert.ok(schema);
   assert.equal(schema.title, RAW.title, 'title stays as received');
@@ -118,7 +119,7 @@ test('JobPosting follows Google’s documented shape with only source facts', ()
     logo: RAW.company_logo,
   });
   assert.equal(schema.employmentType, 'FULL_TIME');
-  assert.equal(schema.validThrough, '2026-11-30T00:00:00.000Z');
+  assert.equal(schema.validThrough, '2026-11-12T00:00:00.000Z');
   assert.equal(schema.datePosted, '2026-10-20T10:00:00.000Z');
   assert.deepEqual(schema.identifier, { '@type': 'PropertyValue', name: 'Jobicy', value: job.id });
   assert.equal(schema.description, '<p>Build APIs in Go.</p><p>Own services end to end.</p>');
@@ -138,7 +139,7 @@ test('JobPosting omits unknown facts and is withheld when a required fact is mis
     salary_currency: '',
   });
   const schema = jobSchema(bare)!;
-  for (const key of ['baseSalary', 'employmentType', 'validThrough']) assert.ok(!(key in schema));
+  for (const key of ['baseSalary', 'employmentType']) assert.ok(!(key in schema));
   assert.ok(!('logo' in schema.hiringOrganization));
   // FORTNIGHT is not a unit Google accepts: no baseSalary rather than a converted one.
   assert.ok(!('baseSalary' in jobSchema(make({ salary_period: 'FORTNIGHT' }))!));
@@ -165,6 +166,33 @@ test('JobPosting omits unknown facts and is withheld when a required fact is mis
   assert.equal(jobSchema({ ...make(), archived: true }), null, 'expired');
   assert.equal(jobSchema({ ...make(), duplicateOf: 'other-slug' }), null, 'duplicate');
   assert.equal(jobSchema(make({ title: 'Account Executive' })), null, 'not an engineering role');
+});
+
+test('JobPosting validThrough is when the page closes, so Google never sees a closed job as open', () => {
+  // No source expiry date: the age limit (posted 2026-10-20T10:00Z + 30 days).
+  assert.equal(jobSchema(make())!.validThrough, '2026-11-19T10:00:00.000Z');
+  // A source date before the age limit wins; one after it does not (the page closes first).
+  assert.equal(
+    jobSchema(make({ valid_through: '2026-11-01T00:00:00Z' }))!.validThrough,
+    '2026-11-01T00:00:00.000Z',
+  );
+  assert.equal(
+    jobSchema(make({ valid_through: '2026-12-31T00:00:00Z' }))!.validThrough,
+    '2026-11-19T10:00:00.000Z',
+  );
+  // An unreadable source date is ignored rather than passed on.
+  assert.equal(
+    jobSchema(make({ valid_through: 'next month' }))!.validThrough,
+    '2026-11-19T10:00:00.000Z',
+  );
+  // Same instant the listing closes (closed-jobs.ts#closureOf): open just before, closed at it.
+  for (const fields of [{}, { valid_through: '2026-11-01T00:00:00Z' }]) {
+    const job = make(fields);
+    const at = closesAt(job)!;
+    assert.equal(jobSchema(job)!.validThrough, new Date(at).toISOString());
+    assert.equal(closureOf(job, at - 1), undefined);
+    assert.equal(closureOf(job, at)?.closedAt, new Date(at).toISOString());
+  }
 });
 
 test('parsed country evidence is used only when the text names countries and nothing broader', () => {
