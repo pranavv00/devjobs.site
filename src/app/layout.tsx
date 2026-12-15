@@ -3,6 +3,7 @@ import { IBM_Plex_Mono, Newsreader, Schibsted_Grotesk } from 'next/font/google';
 import './globals.css';
 import { SiteHeader } from '@/components/site/SiteHeader';
 import { SiteFooter } from '@/components/site/SiteFooter';
+import { UndoToast } from '@/components/site/UndoToast';
 import { THEME_SCRIPT } from '@/components/site/theme';
 import { organizationSchema, serializeJsonLd, siteSchema } from '@/shared/seo';
 import { siteMetadata } from '@/lib/metadata';
@@ -64,6 +65,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {children}
         </main>
         <SiteFooter />
+        <UndoToast />
         <SiteAnalytics provider={analyticsProvider()} />
       </body>
     </html>

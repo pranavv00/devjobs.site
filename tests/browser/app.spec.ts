@@ -79,6 +79,68 @@ test('save, update status, export, remove and cross-tab synchronization work', a
   await expect(second.locator('[data-saved-empty]')).toBeVisible();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 });
+test('an unsaved job can be undone with its status, and unknown statuses survive writes', async ({
+  page,
+}) => {
+  await page.goto('/jobs');
+  const card = page.locator('[data-job-row]').first();
+  const title = await card.locator('h3').innerText();
+  const toggle = card.locator('[data-save-toggle]');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true'); // the click landed after hydration
+  await page.goto('/saved');
+  // A status written by a newer release (a column this version doesn't have) must survive.
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'jobStatuses',
+      JSON.stringify({ ...JSON.parse(localStorage.getItem('jobStatuses') || '{}'), x: 'later' }),
+    ),
+  );
+  await page.getByLabel(`Status for ${title}`, { exact: true }).selectOption('interviewing');
+  const statuses = () => page.evaluate(() => JSON.parse(localStorage.getItem('jobStatuses')!));
+  expect((await statuses()).x).toBe('later');
+  const interviewing = page
+    .getByRole('region', { name: 'Interviewing jobs' })
+    .getByRole('heading', { name: title, exact: true });
+
+  // Removing it from the board offers Undo, which brings back its column too.
+  await page.getByRole('button', { name: `Unsave ${title}`, exact: true }).click();
+  await expect(page.locator('[data-saved-empty]')).toBeVisible();
+  const toast = page.locator('[data-undo-toast]');
+  const message = toast.getByRole('status');
+  await expect(message).toHaveText(`Removed “${title}”.`);
+  // The focused button left with its row, so focus moves to Undo instead of the page top.
+  const undo = toast.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeFocused();
+  await undo.click();
+  await expect(interviewing).toBeVisible();
+  await expect(message).toHaveText(`Restored “${title}”.`);
+  expect(await statuses()).toMatchObject({ x: 'later' });
+
+  // While the toast is up, saving again works as Undo; after Dismiss it is a fresh save.
+  // The job's own status here is one this version doesn't know, as a newer release could write.
+  await page.evaluate(() => {
+    const statuses = JSON.parse(localStorage.getItem('jobStatuses')!);
+    for (const id of Object.keys(statuses)) if (id !== 'x') statuses[id] = 'later-column';
+    localStorage.setItem('jobStatuses', JSON.stringify(statuses));
+  });
+  await page.goto('/jobs');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click();
+  await expect(message).toHaveText(`Removed “${title}”.`);
+  await expect(toggle).toBeFocused(); // a toast never takes focus from a button still on the page
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(message).toBeEmpty();
+  expect(Object.values(await statuses())).toContain('later-column');
+  await toggle.click();
+  await toast.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await expect(message).toBeEmpty();
+  await expect(toggle).toBeFocused();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect(Object.values(await statuses())).not.toContain('later-column');
+});
 test('corrupt storage and blocked writes do not crash the interface', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('savedJobs', '{bad');

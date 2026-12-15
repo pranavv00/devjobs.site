@@ -31,6 +31,20 @@ function parse(value: string): unknown {
     return null;
   }
 }
+/**
+ * Every stored status as written, including values this version doesn't show, for write paths.
+ * Writes start from this instead of validateStatuses so that a tab still running this code after a
+ * deploy adds a board column (or a rollback) never wipes statuses it doesn't know.
+ */
+function storedStatuses(): Record<string, string> {
+  const value = parse(read('jobStatuses'));
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      ([id, status]) => typeof status === 'string' && status.length <= 40 && id.length <= 80,
+    ),
+  );
+}
 function validateStatuses(value: unknown): Record<string, JobStatus> {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (Object.fromEntries(
@@ -130,11 +144,11 @@ export function validateSavedJobs(value: unknown): JobSummary[] {
  * The saved list and statuses after saving or unsaving `job`, or null when the list is full.
  * Unsaving also forgets the job's board status, so saving it again starts in "Saved".
  */
-export function toggleSaved(
+export function toggleSaved<S extends string>(
   current: JobSummary[],
-  statuses: Record<string, JobStatus>,
+  statuses: Record<string, S>,
   job: JobSummary,
-): { jobs: JobSummary[]; statuses: Record<string, JobStatus> } | null {
+): { jobs: JobSummary[]; statuses: Record<string, S> } | null {
   if (current.some((j) => j.id === job.id)) {
     const rest = { ...statuses };
     delete rest[job.id];
@@ -142,6 +156,76 @@ export function toggleSaved(
   }
   if (current.length >= MAX_SAVED_JOBS) return null;
   return { jobs: [...current, job], statuses };
+}
+
+/** A job just unsaved, with what Undo needs to put it back exactly where it was. */
+export interface RemovedJob {
+  job: JobSummary;
+  /**
+   * Stored board status before removal, as written (it may be one a newer version added);
+   * undefined means "Saved".
+   */
+  status?: string;
+  /** Position in the saved list, so it returns to the same place in its column. */
+  index: number;
+}
+/**
+ * The saved list and statuses with `removed` put back, or null when the list is full. If the job
+ * was saved again in the meantime, the current copy and status win.
+ */
+export function restoreRemoved(
+  current: JobSummary[],
+  statuses: Record<string, string>,
+  removed: RemovedJob,
+): { jobs: JobSummary[]; statuses: Record<string, string> } | null {
+  if (current.some((j) => j.id === removed.job.id)) return { jobs: current, statuses };
+  if (current.length >= MAX_SAVED_JOBS) return null;
+  const jobs = [...current];
+  jobs.splice(Math.min(removed.index, jobs.length), 0, removed.job);
+  return {
+    jobs,
+    statuses: removed.status ? { ...statuses, [removed.job.id]: removed.status } : statuses,
+  };
+}
+
+// The last unsave in this tab, for Undo. In memory only: it is gone on reload, like any undo.
+// The toast calls dismissRemoved when it closes, so saving the job again later is a fresh save.
+let lastRemoved: RemovedJob | null = null;
+const removedListeners = new Set<() => void>();
+function setLastRemoved(value: RemovedJob | null) {
+  lastRemoved = value;
+  removedListeners.forEach((listener) => listener());
+}
+/** Calls `listener` whenever the last removed job changes, synchronously with the removal. */
+export function subscribeRemoved(listener: () => void) {
+  removedListeners.add(listener);
+  return () => {
+    removedListeners.delete(listener);
+  };
+}
+/** The last job unsaved in this tab, or null (always null on the server). */
+export function useLastRemoved(): RemovedJob | null {
+  return useSyncExternalStore(
+    subscribeRemoved,
+    () => lastRemoved,
+    () => null,
+  );
+}
+/** Forgets the last removed job, so Undo (and re-save as undo) no longer applies. */
+export function dismissRemoved() {
+  if (lastRemoved) setLastRemoved(null);
+}
+/** Puts the last unsaved job back with its status: 'ok', or why it could not. */
+export function undoRemove(): 'ok' | 'full' | 'storage' {
+  if (!lastRemoved) return 'storage';
+  const statuses = storedStatuses();
+  const next = restoreRemoved(savedSnapshot(), statuses, lastRemoved);
+  if (!next) return 'full';
+  if (!writeStorage('savedJobs', next.jobs)) return 'storage';
+  // Best effort, as in toggleSave: the job is back even if the status write fails.
+  if (next.statuses !== statuses) writeStorage('jobStatuses', next.statuses);
+  setLastRemoved(null);
+  return 'ok';
 }
 export function validateSkills(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -175,19 +259,32 @@ export function useSavedJobs() {
   const rawStatuses = useStorageValue('jobStatuses');
   const jobStatuses = useMemo(() => validateStatuses(parse(rawStatuses)), [rawStatuses]);
   function toggleSave(job: JobSummary) {
-    const statuses = validateStatuses(parse(read('jobStatuses')));
-    const next = toggleSaved(savedSnapshot(), statuses, job);
+    const current = savedSnapshot();
+    // Raw statuses, so values this version doesn't know survive the write (see storedStatuses).
+    const statuses = storedStatuses();
+    const index = current.findIndex((j) => j.id === job.id);
+    // While the Undo toast is up, saving the job just removed again works as Undo (status and
+    // place come back), so the save button itself is an undo for users who never reach the toast.
+    const next =
+      index < 0 && lastRemoved && lastRemoved.job.id === job.id
+        ? restoreRemoved(current, statuses, lastRemoved)
+        : toggleSaved(current, statuses, job);
     if (!next || !writeStorage('savedJobs', next.jobs)) return false;
     // Best effort: the job is already saved or removed even if this write fails.
     if (next.statuses !== statuses) writeStorage('jobStatuses', next.statuses);
+    if (index >= 0) {
+      // Keep the stored copy (it may hold fields this page's copy lacks) for Undo.
+      // hasOwn: an id like "constructor" must not pick up an inherited value.
+      const status = Object.hasOwn(statuses, job.id) ? statuses[job.id] : undefined;
+      setLastRemoved({ job: current[index], status, index });
+    } else if (lastRemoved?.job.id === job.id) {
+      setLastRemoved(null);
+    }
     return true;
   }
   function updateJobStatus(id: string, status: JobStatus) {
     if (!STATUS_VALUES.includes(status)) return false;
-    return writeStorage('jobStatuses', {
-      ...validateStatuses(parse(read('jobStatuses'))),
-      [id]: status,
-    });
+    return writeStorage('jobStatuses', { ...storedStatuses(), [id]: status });
   }
   return { savedJobs, jobStatuses, toggleSave, updateJobStatus };
 }
