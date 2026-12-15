@@ -15,6 +15,7 @@ import { getActiveJobs, getAllJobs, normalizeJobs, plainText, toSummary } from '
 import { jobSchema, rssFeed, serializeJsonLd } from '../src/shared/seo';
 import {
   MAX_SAVED_JOBS,
+  restoreRemoved,
   toggleSaved,
   validateSavedJobs,
   validateSkills,
@@ -402,4 +403,24 @@ test('unsaving a job forgets its board status, and a full saved list refuses new
   const full = Array.from({ length: MAX_SAVED_JOBS }, (_, i) => ({ ...job, id: `job-${i}` }));
   assert.equal(toggleSaved(full, {}, other), null);
   assert.equal(toggleSaved(full, {}, full[0])?.jobs.length, MAX_SAVED_JOBS - 1);
+});
+test('undo puts an unsaved job back in its place with its board status', () => {
+  const [job] = validateSavedJobs([raw]);
+  const a = { ...job, id: 'a' };
+  const b = { ...job, id: 'b' };
+  const removed = { job, status: 'interviewing' as const, index: 1 };
+  // 'later' stands for a status a newer release added: undo must keep it, not drop it.
+  const restored = restoreRemoved([a, b], { b: 'later' }, removed);
+  assert.deepEqual(restored?.jobs, [a, job, b]);
+  assert.deepEqual(restored?.statuses, { b: 'later', [job.id]: 'interviewing' });
+  // A job that was "Saved" has no status entry to restore.
+  assert.deepEqual(restoreRemoved([], {}, { ...removed, status: undefined })?.statuses, {});
+  // The list shrank meanwhile: it goes at the end.
+  assert.deepEqual(restoreRemoved([a], {}, { ...removed, index: 5 })?.jobs, [a, job]);
+  // Saved again meanwhile: nothing changes.
+  const again = restoreRemoved([job], { [job.id]: 'applied' }, removed);
+  assert.deepEqual(again?.statuses, { [job.id]: 'applied' });
+  assert.deepEqual(again?.jobs, [job]);
+  const full = Array.from({ length: MAX_SAVED_JOBS }, (_, i) => ({ ...job, id: `job-${i}` }));
+  assert.equal(restoreRemoved(full, {}, removed), null);
 });
