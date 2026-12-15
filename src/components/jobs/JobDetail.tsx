@@ -208,21 +208,21 @@ export function JobDetail({
               </Fact>
             </dl>
           </div>
-          {(shown.length > 0 || job.archived) && (
-            <div className={styles.tags}>
-              {job.archived && <Badge tone="caution">Closed</Badge>}
-              <MatchScore job={summary} />
-              {shown.map((tag) => (
-                <Chip key={tag}>{tag}</Chip>
-              ))}
-              {hidden > 0 && (
-                <Chip more>
-                  +{hidden}
-                  <span className="sr-only"> more {hidden === 1 ? 'tag' : 'tags'}</span>
-                </Chip>
-              )}
-            </div>
-          )}
+          {/* Always rendered: the match badge appears after hydration even on listings with no
+              tags (most of them). An empty row is hidden by .tags:empty. */}
+          <div className={styles.tags}>
+            {job.archived && <Badge tone="caution">Closed</Badge>}
+            <MatchScore job={summary} detailed />
+            {shown.map((tag) => (
+              <Chip key={tag}>{tag}</Chip>
+            ))}
+            {hidden > 0 && (
+              <Chip more>
+                +{hidden}
+                <span className="sr-only"> more {hidden === 1 ? 'tag' : 'tags'}</span>
+              </Chip>
+            )}
+          </div>
         </header>
       </div>
 

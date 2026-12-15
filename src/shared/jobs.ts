@@ -208,21 +208,25 @@ export function matchesTerm(text: string, term: string): boolean {
   return termPattern(term)?.test(text) ?? false;
 }
 /**
- * Share (0–100) of the visitor's skills a listing matches. A term naming a known technology
- * ("Go", "golang", "k8s") matches the listing's taxonomy skills, which already weigh title, tags
- * and description evidence. Other terms, and listings without detected skills, fall back to a
- * whole-word match in the title, tags and skill labels. Excerpts are not used (not in the index).
+ * The visitor's skills (as saved, in their order) that a listing matches. A term naming
+ * a known technology ("Go", "golang", "k8s") matches the listing's taxonomy skills, which already
+ * weigh title, tags and description evidence. Other terms, and listings without detected skills,
+ * fall back to a whole-word match in the title, tags and skill labels. Excerpts are not used (not
+ * in the index).
  */
-export function matchScore(job: JobSummary, skills: string[]): number {
-  if (!skills.length) return 0;
+export function matchedSkills(job: JobSummary, skills: string[]): string[] {
   let text: string | undefined;
-  const hits = skills.filter((term) => {
+  return skills.filter((term) => {
     const slug = resolveTech(term);
     if (slug && job.skills?.length) return job.skills.includes(slug);
     text ??= `${job.title} ${job.tags.join(' ')} ${(job.skills ?? []).map(techLabel).join(' ')}`;
     return matchesTerm(text, term);
-  }).length;
-  return Math.round((hits / skills.length) * 100);
+  });
+}
+/** Share (0–100) of the visitor's skills a listing matches; ranks "For you". See matchedSkills. */
+export function matchScore(job: JobSummary, skills: string[]): number {
+  if (!skills.length) return 0;
+  return Math.round((matchedSkills(job, skills).length / skills.length) * 100);
 }
 export interface JobFilters {
   query: string;

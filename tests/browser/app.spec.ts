@@ -102,9 +102,15 @@ test('skills and detail pages work on mobile', async ({ page }) => {
   await page.getByLabel('Add a skill', { exact: true }).fill('React');
   await page.getByRole('button', { name: 'Add skill', exact: true }).click();
   await expect(page.locator('[data-job-row]').first()).toBeVisible();
-  await expect(page.locator('[data-match-score]').first()).toContainText('% match');
+  // One saved skill: rows say so plainly instead of "100% match"; the job page names it.
+  await expect(page.locator('[data-match-score]').first()).toContainText('Matches your skill');
   await page.locator('[data-job-row] h3 a').first().click();
   await expect(page.getByRole('heading', { name: 'About the role', exact: true })).toBeVisible();
+  // Skills are stored lowercase. Most listings have no tags, so this also covers the tag row
+  // appearing just for the match.
+  await expect(page.locator('[data-match-score]').first()).toContainText(
+    'Matches your skill: react',
+  );
   const panel = page.locator('[data-apply-panel]');
   const apply = panel.locator('a[data-apply]');
   await expect(apply).toBeInViewport();
