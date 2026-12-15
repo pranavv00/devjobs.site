@@ -7,7 +7,7 @@
 <p align="center">
   <strong>A free, privacy-first index of remote developer jobs.</strong>
   <br />
-  Listings from eight public job feeds, refreshed twice a day. No sign-up, nothing estimated, and you always apply at the source.
+  Listings from eight public job feeds and employers' own job boards, refreshed twice a day. No sign-up, nothing estimated, and you always apply at the source.
 </p>
 
 <p align="center">
@@ -18,12 +18,12 @@
 
 ## What DevJobs is
 
-DevJobs collects remote engineering jobs from public RSS and JSON feeds (We Work Remotely, Remotive, Remote OK, Working Nomads, Jobicy, Himalayas, Arbeitnow and Arbeitnow UK), cleans them up, and serves them as a fast, searchable site. A few rules run through the whole codebase:
+DevJobs collects remote engineering jobs from public RSS and JSON feeds (We Work Remotely, Remotive, Remote OK, Working Nomads, Jobicy, Himalayas, Arbeitnow and Arbeitnow UK) and from employers' own Greenhouse, Lever and Ashby job boards, cleans them up, and serves them as a fast, searchable site. A few rules run through the whole codebase:
 
 - **No accounts.** Saved jobs, statuses, skills and theme live in the visitor's browser (`localStorage`). No email is collected anywhere.
 - **Nothing invented.** Pay, location, time zone and job type come from the source. Pay is never converted between currencies or annualised, and every statistic states its sample size.
 - **Apply at the source.** DevJobs links to the original listing and never handles applications.
-- **Respect the boards.** Remotive and Himalayas restrict onward distribution, so their listings are browsable on the site but left out of the API, RSS feeds and `JobPosting` markup.
+- **Respect the boards.** Remotive and Himalayas restrict onward distribution, and the Greenhouse, Lever and Ashby APIs are meant for employers' own careers pages, so their listings are browsable on the site but left out of the API, RSS feeds and `JobPosting` markup.
 
 ## Features
 
@@ -95,7 +95,7 @@ DevJobs collects remote engineering jobs from public RSS and JSON feeds (We Work
 ```
 
 - **The snapshot is the database.** `src/lib/jobs.json` (about 45 MB) is committed. `npm run data` (`scripts/build-job-data.ts`) runs before `dev`, `build`, `typecheck` and `test` and turns it into a small bundled index, 25-job detail chunks and closed-listing shards in `src/generated/` (git-ignored). Pages read details on demand, which keeps the Cloudflare Worker under its size limit.
-- **Listing lifecycle.** Listings close 30 days after they were posted or updated, when their expiry date passes, or when the source shows they're gone: two "gone" link checks on different runs, or, for complete feeds (today only We Work Remotely), two healthy runs without them. Link checks are off for Himalayas and Working Nomads. If a run would remove 10 or more listings and over a quarter of what's open, those removals are held back; age and expiry closures always apply. Settings are in `agent/lifecycle_policy.json`, and the full rules in [docs/SCRAPER.md](docs/SCRAPER.md).
+- **Listing lifecycle.** Listings close 30 days after they were posted or updated, when their expiry date passes, or when the source shows they're gone: two "gone" link checks on different runs, or, for complete feeds (We Work Remotely, Greenhouse, Lever and Ashby), two healthy runs without them. Link checks are off for Himalayas and Working Nomads. If a run would remove 10 or more listings and over a quarter of what's open, those removals are held back; age and expiry closures always apply. Settings are in `agent/lifecycle_policy.json`, and the full rules in [docs/SCRAPER.md](docs/SCRAPER.md).
 - **Enrichment at build time.** Modules in `src/shared/` detect skills and role (`taxonomy.ts`), countries, regions and worldwide eligibility (`locations.ts`, `regions.ts`), seniority and a quality score (`signals.ts`), and cross-board duplicates (`duplicates.ts`). The quality score orders listings; it never hides them.
 - **Freshness.** Pages trust the snapshot for 36 hours. `freshness.yml` checks the live site every 6 hours and fails if the catalog is older than that.
 
@@ -224,7 +224,7 @@ GET /api/jobs?q=react&country=DE&salary=1&experience=senior&page=1&limit=24
 
 Malformed values are ignored. Unknown skill, role or source values match nothing, and unknown places match only worldwide jobs. The response is `{ "jobs": [...], "total", "page", "limit" }`, cached for 5 minutes. There's no API key or rate limit, so please be gentle.
 
-Remotive and Himalayas listings are excluded. Only Himalayas listings state time zones today, so in the API `tz` has no effect and `tz_only=1` returns nothing. Unlike the feeds, the API also returns cross-posted duplicates and non-engineering listings. Attribution terms are in the OpenAPI document: name the source, link the original listing and send applicants there.
+Remotive, Himalayas, Greenhouse, Lever and Ashby listings are excluded. Only Himalayas listings state time zones today, so in the API `tz` has no effect and `tz_only=1` returns nothing. Unlike the feeds, the API also returns cross-posted duplicates and non-engineering listings. Attribution terms are in the OpenAPI document: name the source, link the original listing and send applicants there.
 
 ### Feeds
 
