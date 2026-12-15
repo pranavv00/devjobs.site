@@ -60,7 +60,7 @@ DevJobs collects remote engineering jobs from public RSS and JSON feeds (We Work
 ### Your tools (no account)
 
 - **Saved board (`/saved`)**: save any job and move it through Saved, Applied, Interviewing and Offer (status menu, or drag between columns on wide screens). Export to CSV. Stays in sync across tabs and holds up to 1,000 jobs.
-- **For you (`/matches`)**: enter up to 20 skills and get jobs ranked by match percentage. Matching runs in the browser, and a "% match" badge then shows on job rows and job pages across the site.
+- **For you (`/matches`)**: enter up to 20 skills and get jobs ranked by how many of them each listing mentions. Matching runs in the browser, and a badge ("2 of 3 skills") then shows on job rows and job pages across the site; the job page also names the matched skills.
 - **Dark mode**: system, light or dark, applied before first paint.
 
 ### For machines
