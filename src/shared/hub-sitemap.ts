@@ -4,7 +4,7 @@
  * updated date of a job). No priority or changefreq. Server only.
  */
 import { getActiveJobs } from './catalog';
-import { isIndexableJob } from './indexability';
+import { isIndexableJobPage } from './indexability';
 import { absoluteUrl, escapeXml } from './seo';
 import { SITEMAP_MAX_URLS } from './hub-config';
 import { hubRegistry } from './hub-registry';
@@ -63,7 +63,7 @@ export function sitemaps(): Sitemap[] {
     .filter((page) => page.indexable)
     .map((page) => ({ path: page.path, lastmod: iso(page.lastmod) }));
   const jobs = getActiveJobs()
-    .filter(isIndexableJob)
+    .filter(isIndexableJobPage)
     .map((job) => ({ path: `/jobs/${job.slug}`, lastmod: iso(job.posted_at) }));
   const out: Sitemap[] = [
     ...chunk('pages', [...staticUrls(), ...landing]),

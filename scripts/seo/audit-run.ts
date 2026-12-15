@@ -68,7 +68,7 @@ export interface AuditOptions {
 export interface AuditCatalog {
   expectedNoindex?: ReadonlySet<string>;
   listing(slug: string): { source: string; indexable: boolean; reason?: string } | undefined;
-  examples: { duplicate?: string; nonEngineering?: string };
+  examples: { duplicate?: string; nonEngineering?: string; nonSyndicatable?: string };
   canSyndicate(source: string): boolean;
   taxonomy?: { jobs: TaxonomyJob[]; skillLabels: Set<string>; isMapped: (tag: string) => boolean };
 }
@@ -91,14 +91,16 @@ export async function loadCatalog(): Promise<AuditCatalog> {
       ? 'expired'
       : job.duplicateOf
         ? `duplicate of ${job.duplicateOf}`
-        : `role "${job.role ?? 'none'}" is not an engineering role`;
+        : !sources.canSyndicate(job)
+          ? `source ${job.source} does not allow republishing`
+          : `role "${job.role ?? 'none'}" is not an engineering role`;
   return {
     expectedNoindex: new Set([
       '/matches',
       '/saved',
       ...catalog
         .getActiveJobs()
-        .filter((job) => !indexability.isIndexableJob(job))
+        .filter((job) => !indexability.isIndexableJobPage(job))
         .map((job) => `/jobs/${job.slug}`),
       ...hubs
         .allHubPages()
@@ -108,13 +110,18 @@ export async function loadCatalog(): Promise<AuditCatalog> {
     listing(slug) {
       const job = bySlug.get(slug);
       if (!job) return undefined;
-      const indexable = indexability.isIndexableJob(job);
+      // The job page's own rule (also excludes sources that forbid republishing).
+      const indexable = indexability.isIndexableJobPage(job);
       return { source: job.source, indexable, ...(indexable ? {} : { reason: reason(job) }) };
     },
     examples: {
       duplicate: live.find((job) => job.duplicateOf)?.slug,
       nonEngineering: live.find(
         (job) => !job.duplicateOf && !vocabulary.isEngineeringRole(job.role),
+      )?.slug,
+      // An otherwise indexable listing from a source that forbids republishing (e.g. Himalayas).
+      nonSyndicatable: live.find(
+        (job) => indexability.isIndexableJob(job) && !sources.canSyndicate(job),
       )?.slug,
     },
     canSyndicate: (source) => sources.canSyndicate({ source }),
@@ -332,7 +339,7 @@ export async function runAudit(
       add({
         level: 'error',
         check: 'sitemap.non-indexable-job',
-        message: `Sitemap lists ${urls.length} job page(s) that isIndexableJob rejects (${reason}), e.g. ${urls.slice(0, 3).join(', ')}`,
+        message: `Sitemap lists ${urls.length} job page(s) that isIndexableJobPage rejects (${reason}), e.g. ${urls.slice(0, 3).join(', ')}`,
       });
     if (unknown.length)
       add({
@@ -434,6 +441,17 @@ export async function runAudit(
       level: 'info',
       check: 'noindex.examples',
       message: 'No non-engineering listing in this build to test',
+    });
+  if (catalog?.examples.nonSyndicatable)
+    mustNotIndex.push({
+      label: 'Listing from a source that forbids republishing',
+      url: `${CANONICAL_ORIGIN}/jobs/${catalog.examples.nonSyndicatable}`,
+    });
+  else
+    add({
+      level: 'info',
+      check: 'noindex.examples',
+      message: 'No listing from a source that forbids republishing in this build to test',
     });
   for (const { label, url } of mustNotIndex) {
     const page = await get(url);
