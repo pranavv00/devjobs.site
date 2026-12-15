@@ -517,6 +517,50 @@ test('highest pay keeps source outliers visible but out of the comparable USD ti
   );
 });
 
+test('minimum pay: only listed thresholds parse, round-trip, and match stated annual USD pay', () => {
+  assert.equal(filtersFromParams(new URLSearchParams('min_pay=100000')).minPay, '100000');
+  for (const junk of ['99999', '100k', '-1', '', '1e5'])
+    assert.equal(filtersFromParams(new URLSearchParams(`min_pay=${junk}`)).minPay, undefined);
+  // Absent unless set, so filter objects from before this filter round-trip unchanged.
+  assert.equal('minPay' in filtersFromParams(new URLSearchParams('q=go')), false);
+  const set = { ...DEFAULT_FILTERS, minPay: '100000' };
+  assert.equal(filtersToParams(set).toString(), 'min_pay=100000');
+  assert.deepEqual(filtersFromParams(filtersToParams(set)), set);
+
+  const pay = (
+    min: number | undefined,
+    max: number | undefined,
+    currency = 'USD',
+    period = 'YEAR',
+  ) => job({ salary: 'stated', salaryDetails: { min, max, currency, period } });
+  const range = pay(90_000, 120_000); // top of range reaches 100k
+  const floor = pay(110_000, undefined); // min only
+  const low = pay(60_000, 95_000);
+  const euro = pay(150_000, 160_000, 'EUR'); // never converted
+  const hourly = pay(90, 120, 'USD', 'HOUR');
+  const outlier = pay(170_000, 200_000_000); // source error, excluded like the salary sort
+  const textOnly = job({ salary: '$150k' });
+  const jobs = [range, floor, low, euro, hourly, outlier, textOnly];
+  assert.deepEqual(
+    filterJobs(jobs, set, NOW)
+      .map((j) => j.slug)
+      .sort(),
+    [range.slug, floor.slug].sort(),
+  );
+  const counts = facetCounts(jobs, DEFAULT_FILTERS, NOW);
+  assert.deepEqual(counts.minPay, {
+    '50000': 3,
+    '80000': 3,
+    '100000': 2,
+    '150000': 0,
+    '200000': 0,
+  });
+  // With the filter on, its own counts still cover every threshold; other facets narrow.
+  const selected = facetCounts(jobs, set, NOW);
+  assert.equal(selected.total, 2);
+  assert.equal(selected.minPay['50000'], 3);
+});
+
 // postedTime and facetCounts remember per-listing values (a CPU saving on /jobs). These guard the
 // one way that could go wrong: a reused listing object whose fields change must not keep old values.
 test('postedTime matches Date.parse and re-parses when posted_at changes', () => {
