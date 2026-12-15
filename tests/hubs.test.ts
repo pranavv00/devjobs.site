@@ -318,7 +318,7 @@ test('job pages from sources that forbid republishing stay out of the index but 
   // The rule changes nothing else: a syndicatable listing keeps isIndexableJob's answer.
   for (const item of getActiveJobs().filter(canSyndicate))
     assert.equal(isIndexableJobPage(item), isIndexableJob(item), item.slug);
-  // Only the source decides (the stored allowSyndication flag is derived from it in data.ts).
+  // The source and the stored allowSyndication flag (data.ts derives it from the source) both count.
   assert.equal(
     isIndexableJobPage({ ...restricted[0], source: 'Jobicy', allowSyndication: true }),
     true,

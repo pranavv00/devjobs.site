@@ -447,6 +447,12 @@ export async function runAudit(
       label: 'Listing from a source that forbids republishing',
       url: `${CANONICAL_ORIGIN}/jobs/${catalog.examples.nonSyndicatable}`,
     });
+  else
+    add({
+      level: 'info',
+      check: 'noindex.examples',
+      message: 'No listing from a source that forbids republishing in this build to test',
+    });
   for (const { label, url } of mustNotIndex) {
     const page = await get(url);
     const facts = factsOf(page);

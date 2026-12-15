@@ -1,12 +1,14 @@
 /**
- * The single rule for "may search engines index this job page?".
+ * The rules for "may search engines index this listing?".
  *
- * Shared by the job page (robots meta, canonical, JobPosting markup), the sitemap, the landing-page
- * registry and the SEO audit, so those can never disagree about a listing.
+ * isIndexableJob: still open, the primary copy of the posting (not a duplicate found on a second
+ * job board) and an engineering role. The landing-page registry and JobPosting markup use it, so
+ * a listing that fails it is on no landing page and has no structured data.
  *
- * A listing is indexable when it is still open, is the primary copy of the posting (not a duplicate
- * found on a second job board) and is an engineering role. Everything else stays reachable for
- * people but carries `noindex` and stays out of sitemaps, landing pages and structured data.
+ * isIndexableJobPage: the same, plus a source that allows republishing. The job page's robots
+ * meta, the job sitemap and the SEO audit use it, so those can never disagree about a job page.
+ *
+ * Anything that fails stays reachable for people but carries `noindex`.
  */
 import type { Job, JobFacts, JobSummary } from './jobs';
 import { canSyndicate } from './sources';
