@@ -430,6 +430,63 @@ export function compileTerm(term: string): (text: string) => boolean {
   return (text) => text.includes(lower) && pattern.test(text);
 }
 
+/**
+ * TECH_ALIASES entries (vocabulary.ts) that search must NOT expand to their whole skill, because
+ * the alias is a part or a neighbour of the skill, not another name for it. Searching "tailwind"
+ * should not return every HTML/CSS job, "rag" every LLM job, or "eks" every Kubernetes job.
+ * "For you" scoring still uses these aliases; only the search box ignores them. Measured on the
+ * Dec 15 2026 catalog: without this list "tailwind" went 0 -> 236, "rag" 2 -> 653, "eks" 0 -> 795.
+ * Lower-case, single words only (search splits the query on spaces before matching).
+ */
+const SEARCH_TEXT_ONLY_ALIASES: ReadonlySet<string> = new Set([
+  'abap',
+  'aks',
+  'asp.net',
+  'eks',
+  'gke',
+  'nuxt',
+  'nuxt.js',
+  'opensearch',
+  'pl/sql',
+  'pyspark',
+  'rag',
+  's/4hana',
+  's4hana',
+  'sass',
+  'scss',
+  'sveltekit',
+  'swiftui',
+  't-sql',
+  'tailwind',
+  'tailwindcss',
+  'tsql',
+]);
+
+/**
+ * One search-box word, matched against a listing.
+ *
+ * Why: people type the names they use ("golang", "k8s", "postgres"), but listings are tagged with
+ * our canonical skills (Go, Kubernetes, PostgreSQL). A plain text match on "golang" only found
+ * listings that spell it that way: on Dec 15 2026 it found 17 jobs, while the Go skill had 271.
+ *
+ * How: a word still matches the listing's text exactly as before (`compileTerm`). If the word
+ * also names a known technology (`resolveTech`, the same aliases "For you" scoring uses), a
+ * listing whose detected skills include that technology matches too. So this only ever adds
+ * results; words that aren't technologies behave exactly as they did. Every word must still
+ * match, so "golang senior" narrows as before.
+ *
+ * Only aliases that mean the same technology expand. Aliases that name a part or a neighbour of
+ * a skill are listed in SEARCH_TEXT_ONLY_ALIASES and keep the plain text match.
+ */
+export function compileSearchTerm(
+  term: string,
+): (job: Pick<JobSummary, 'skills'>, text: string) => boolean {
+  const matchesText = compileTerm(term);
+  const skill = SEARCH_TEXT_ONLY_ALIASES.has(term) ? undefined : resolveTech(term);
+  if (!skill) return (_job, text) => matchesText(text);
+  return (job, text) => matchesText(text) || Boolean(job.skills?.includes(skill));
+}
+
 /** Whether a job lists `code`, or (unless strict) is explicitly open worldwide. */
 export function countryMatch(job: CatalogJob, code: string, strict = false): boolean {
   return Boolean(job.countries?.includes(code) || (!strict && job.worldwide));
@@ -488,7 +545,12 @@ export function compileFilters(
   filters: JobFilters,
   now = Date.now(),
 ): Partial<Record<FilterDimension, JobPredicate>> {
-  const terms = filters.query.trim().toLowerCase().split(/\s+/).filter(Boolean).map(compileTerm);
+  const terms = filters.query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(compileSearchTerm);
   const location = filters.location.trim();
   const strict = Boolean(filters.strict);
   const days = Number(filters.days) * DAY;
@@ -524,7 +586,7 @@ export function compileFilters(
   if (terms.length)
     result.query = (job) => {
       const text = searchText(job);
-      return terms.every((test) => test(text));
+      return terms.every((test) => test(job, text));
     };
   return result;
 }

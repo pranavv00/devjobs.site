@@ -78,6 +78,32 @@ test('compiled terms match exactly like matchesTerm', () => {
       );
 });
 
+test('search: a technology alias also finds listings tagged with that skill', () => {
+  // Title never says "golang", but the listing is tagged with the Go skill.
+  const goSkill = job({ title: 'Backend Engineer', skills: ['go'] });
+  const goTitle = job({ title: 'Golang Developer' });
+  const k8s = job({ title: 'Platform Engineer', skills: ['kubernetes'] });
+  const pg = job({ title: 'Data Engineer', skills: ['postgresql', 'python'] });
+  const other = job({ title: 'Frontend Engineer', skills: ['react'] });
+  const jobs = [goSkill, goTitle, k8s, pg, other];
+  const ids = (query: string) =>
+    filterJobs(jobs, { ...DEFAULT_FILTERS, query }, NOW).map((j) => j.id);
+  assert.deepEqual(ids('golang').sort(), [goSkill.id, goTitle.id].sort());
+  assert.deepEqual(ids('k8s'), [k8s.id]);
+  assert.deepEqual(ids('postgres'), [pg.id]);
+  // Every word must still match: alias words combine with plain words as before.
+  assert.deepEqual(ids('postgres data'), [pg.id]);
+  assert.deepEqual(ids('postgres frontend'), []);
+  // Words that are not technologies keep the plain whole-word text match.
+  assert.deepEqual(ids('platform'), [k8s.id]);
+  assert.deepEqual(ids('golan'), []);
+  // A part or neighbour of a skill keeps the plain text match: "eks" is not every Kubernetes job.
+  const eks = job({ title: 'AWS EKS Engineer', skills: ['kubernetes'] });
+  const withEks = [...jobs, eks];
+  const eksIds = filterJobs(withEks, { ...DEFAULT_FILTERS, query: 'eks' }, NOW).map((j) => j.id);
+  assert.deepEqual(eksIds, [eks.id]);
+});
+
 test('country filter: eligible (listed or worldwide) by default, strict on request', () => {
   const de = job({ countries: ['DE'] });
   const world = job({ worldwide: true });
