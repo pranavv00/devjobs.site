@@ -329,3 +329,45 @@ test('mobile filters open in a dismissible sheet and keep the GET contract', asy
   await expect(page.locator('[data-active-filter]')).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+test('a job opened from search results links back to those results', async ({ page }) => {
+  const results = '/jobs?skill=python&sort=company&page=2';
+  const stored = () =>
+    page.evaluate(() => JSON.parse(sessionStorage.getItem('lastJobsSearch') ?? 'null'));
+  const crumb = page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Jobs', exact: true });
+  const back = page.locator('[data-back-to-results]');
+
+  // A filtered, sorted second page. Wait until the page records itself (after hydration).
+  await page.goto(results);
+  await expect.poll(stored).toEqual({ from: results });
+  const row = page.locator('[data-job-row] h3 a').first();
+  const href = await row.getAttribute('href');
+  await row.click();
+  await expect(back).toBeVisible();
+  await expect(back).toHaveAttribute('href', results);
+  await expect(crumb).toHaveAttribute('href', results);
+  // A full load of the same page keeps the link (server HTML says /jobs, then it updates).
+  await page.reload();
+  await expect(back).toBeVisible();
+  await expect(crumb).toHaveAttribute('href', results);
+  await crumb.click();
+  await expect(page).toHaveURL(/\/jobs\?.*page=2/);
+  await expect(page.locator('select[name="sort"]')).toHaveValue('company');
+
+  // Another search, a different job opened from it: the first job no longer links back.
+  await page.goto('/jobs?q=react');
+  await expect.poll(stored).toEqual({ from: '/jobs?q=react' });
+  await page.locator(`[data-job-row] h3 a:not([href="${href}"])`).first().click();
+  await expect(back).toHaveAttribute('href', '/jobs?q=react');
+  await page.goto(href!);
+  await expect(page.getByRole('heading', { name: 'About the role', exact: true })).toBeVisible();
+  // The server HTML always says /jobs, so check after hydration and its follow-up render.
+  await page.waitForFunction(
+    (el) => Object.keys(el!).some((key) => key.startsWith('__reactProps')),
+    await crumb.elementHandle(),
+  );
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))));
+  await expect(crumb).toHaveAttribute('href', '/jobs');
+  await expect(back).toHaveCount(0);
+});

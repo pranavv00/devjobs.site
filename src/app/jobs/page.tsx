@@ -23,6 +23,7 @@ import {
 import { canSyndicate } from '@/shared/sources';
 import { SearchAlert } from '@/components/directory/SearchAlert';
 import { ActiveFilters, jobsUrl, type ActiveFilter } from '@/components/directory/ActiveFilters';
+import { RememberSearch } from '@/components/directory/RememberSearch';
 import { JobList } from '@/components/jobs/JobRow';
 import { withCompanyLogos } from '@/components/jobs/logos';
 import {
@@ -367,6 +368,8 @@ export default async function JobsPage({ searchParams }: Props) {
         title="Remote developer jobs"
         lede="Narrow by skill, role and where you can work from, then apply at the source."
       />
+      {/* So a job page's "Jobs" breadcrumb can return to this exact search and page. */}
+      <RememberSearch path={jobsUrl(filters, results.page)} />
       <JobsDirectory
         filters={filters}
         facets={facets}
