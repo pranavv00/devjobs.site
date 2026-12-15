@@ -81,6 +81,12 @@
 .regionField select {
   font-size: var(--text-sm);
 }
+/* 16px on touch screens, or iOS Safari zooms the page when the Region or UTC select is tapped. */
+@media (any-pointer: coarse) {
+  .regionField select {
+    font-size: var(--text-md);
+  }
+}
 
 /* -------------------------------------------------------- Layout & panel */
 .layout {
