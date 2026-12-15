@@ -358,3 +358,41 @@ test('mobile RSS alerts follow applied filters and work without clipboard access
   await page.goto('/jobs?source=Himalayas');
   await expect(page.getByText('Get job alerts via RSS')).toHaveCount(0);
 });
+
+test('directory: text typed while a filter loads is kept, and the sheet says it is updating', async ({
+  page,
+}) => {
+  // JobsDirectory.tsx: when a filter's navigation landed, the search box used to roll back to the
+  // text that navigation sent, losing anything typed while results were loading.
+  await page.goto('/jobs');
+  const search = page.locator('#job-search');
+  await page.waitForFunction(
+    (input) => Object.keys(input!).some((key) => key.startsWith('__reactProps')),
+    await search.elementHandle(),
+  );
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  // Hold the client navigation's data request (Next sends an `rsc` header) for /jobs.
+  await page.route(
+    (url) => url.pathname === '/jobs',
+    async (route) => {
+      if (route.request().headers()['rsc']) await held;
+      await route.continue();
+    },
+  );
+  const status = page.locator('[data-directory] p[role="status"]');
+  // Mid-typing text ends in a space; the URL gets it trimmed, and the box must keep it anyway.
+  await search.fill('react ');
+  await page.locator('select[name="sort"]').selectOption('company');
+  await expect(status).toHaveText('Updating results…');
+  await expect(
+    page.locator('[data-filter-panel] button', { hasText: 'Updating results…' }),
+  ).toHaveCount(1);
+  await search.pressSequentially('developer');
+  release();
+  await expect(page).toHaveURL(/[?&]q=react(&|$)/);
+  await expect(page).toHaveURL(/[?&]sort=company(&|$)/);
+  await expect(status).toHaveText('');
+  await expect(search).toHaveValue('react developer');
+  await expect(page.locator('[data-filter-panel] button', { hasText: /^Show / })).toHaveCount(1);
+});
