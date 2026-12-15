@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getActiveJobs, type IndexedJob } from '../src/shared/catalog';
-import { isIndexableJob } from '../src/shared/indexability';
+import { isIndexableJob, isIndexableJobPage } from '../src/shared/indexability';
 import { countryByCode } from '../src/shared/locations';
 import { canSyndicate } from '../src/shared/sources';
 import { CATEGORIES, SITE_URL, absoluteUrl } from '../src/shared/seo';
@@ -266,7 +266,7 @@ test('sitemaps list exactly the indexable pages, with valid lastmod', () => {
   for (const url of urls) {
     if (url.path.startsWith('/jobs/')) {
       const item = jobs.get(url.path);
-      assert.ok(item && isIndexableJob(item), `${url.path} is not indexable`);
+      assert.ok(item && isIndexableJobPage(item), `${url.path} is not indexable`);
       assert.equal(url.lastmod, new Date(item.posted_at).toISOString());
     } else if (hubPaths.has(url.path)) {
       const page = registry.pages.get(url.path)!;
@@ -278,10 +278,10 @@ test('sitemaps list exactly the indexable pages, with valid lastmod', () => {
       assert.ok(Date.parse(url.lastmod) <= now + 60_000, `${url.path} lastmod in the future`);
     }
   }
-  // Every indexable job is listed.
+  // Every indexable job page is listed.
   assert.equal(
     urls.filter((url) => url.path.startsWith('/jobs/')).length,
-    getActiveJobs().filter(isIndexableJob).length,
+    getActiveJobs().filter(isIndexableJobPage).length,
   );
   // lastmod is the newest listing on the page.
   for (const page of registry.landings.slice(0, 20)) {
@@ -297,6 +297,36 @@ test('sitemaps list exactly the indexable pages, with valid lastmod', () => {
     const xml = sitemapXml(map);
     assert.doesNotMatch(xml, /<priority>|<changefreq>|<sitemapindex/);
   }
+});
+
+test('job pages from sources that forbid republishing stay out of the index but stay on landing pages', () => {
+  const restricted = getActiveJobs().filter((item) => isIndexableJob(item) && !canSyndicate(item));
+  assert.ok(restricted.length > 0, 'the live data has Himalayas listings to test with');
+  const jobPaths = new Set(
+    sitemaps()
+      .flatMap((map) => map.urls)
+      .map((url) => url.path)
+      .filter((path) => path.startsWith('/jobs/')),
+  );
+  for (const item of restricted) {
+    assert.equal(isIndexableJobPage(item), false, item.slug);
+    assert.ok(!jobPaths.has(`/jobs/${item.slug}`), `${item.slug} is in the job sitemap`);
+  }
+  // Landing pages still count and link them: they show only title, company and facts.
+  const linked = new Set(all.flatMap((page) => page.jobs.map((item) => item.slug)));
+  assert.ok(restricted.some((item) => linked.has(item.slug)));
+  // The rule changes nothing else: a syndicatable listing keeps isIndexableJob's answer.
+  for (const item of getActiveJobs().filter(canSyndicate))
+    assert.equal(isIndexableJobPage(item), isIndexableJob(item), item.slug);
+  // Only the source decides (the stored allowSyndication flag is derived from it in data.ts).
+  assert.equal(
+    isIndexableJobPage({ ...restricted[0], source: 'Jobicy', allowSyndication: true }),
+    true,
+  );
+  assert.equal(
+    isIndexableJobPage({ ...restricted[0], source: 'Jobicy', allowSyndication: false }),
+    false,
+  );
 });
 
 test('legacy /q categories redirect to pages that exist', () => {
