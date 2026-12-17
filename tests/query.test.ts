@@ -426,7 +426,22 @@ test('similar roles only suggest jobs open to the same applicants', () => {
   assert.ok(ids(manila, [anywhere]).includes(anywhere.id));
 
   // Closed pages judge by the tombstone's location text.
-  const closed = closedSummary({ ...usOnly, location: 'Philippines', tags: [] } as ClosedJob);
+  const tombstone: ClosedJob = {
+    id: usOnly.id,
+    slug: usOnly.slug,
+    title: usOnly.title,
+    company: usOnly.company,
+    source: usOnly.source,
+    posted_at: usOnly.posted_at,
+    closedAt: '2026-12-01',
+    reason: 'aged',
+    expiresAt: '2026-12-31',
+    location: 'Philippines',
+    role: usOnly.role,
+    skills: usOnly.skills,
+    tags: [],
+  };
+  const closed = closedSummary(tombstone);
   assert.deepEqual(closed.countries, ['PH']);
   assert.deepEqual(new Set(ids(closed, [usOnly, philippines])), new Set([philippines.id]));
 });
