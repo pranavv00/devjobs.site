@@ -1,4 +1,6 @@
-import { matchesTerm, SKILLS, type CatalogJob, type JobSummary } from './jobs';
+import { matchesTerm, regionMatch, SKILLS, type CatalogJob, type JobSummary } from './jobs';
+import { SOURCE_LIST_CAP } from './locations';
+import { inRegion } from './regions';
 
 // Legacy fallbacks for records without taxonomy fields (hand-built summaries, older snapshots).
 const ROLE_TERMS = [
@@ -33,8 +35,40 @@ function legacyRoles(job: CatalogJob): string[] {
 }
 const companyOf = (job: CatalogJob) => job.companySlug ?? job.company.toLowerCase();
 
+/** Whether a listing says where it hires in a way worth judging by. */
+function placed(job: CatalogJob): boolean {
+  if (job.worldwide) return false;
+  // A list as long as the old scraper cap may have been cut short (alphabetically, so the US is
+  // usually missing): judge nothing rather than hide roles its readers can apply to.
+  if ((job.countries?.length ?? 0) >= SOURCE_LIST_CAP) return false;
+  return Boolean(job.countries?.length || job.regions?.length);
+}
+
 /**
- * Rank a small on-site shortlist; this is relevance, not applicant eligibility.
+ * Whether someone who can apply to `self` can likely apply to `other` too, judged from where each
+ * listing says it hires. A job page should not suggest a US-only role to someone reading a
+ * Philippines-only one. Lenient where the data is thin: when either side is open worldwide,
+ * names no place, or has a possibly truncated list, the role stays.
+ * Countries match on any shared country. Regions match only when one is inside the other
+ * (EU inside Europe): partly overlapping regions like Europe and Asia share too little.
+ */
+function openToSameApplicants(self: CatalogJob, other: CatalogJob): boolean {
+  if (!placed(self) || !placed(other)) return true;
+  const countries = self.countries ?? [];
+  return (
+    // A country `self` hires in, listed by `other` directly or through a region containing it.
+    countries.some(
+      (code) =>
+        other.countries?.includes(code) || other.regions?.some((slug) => inRegion(code, slug)),
+    ) ||
+    // A region `self` hires in that `other` names (or nests with) or has a country inside.
+    (self.regions ?? []).some((slug) => regionMatch(other, slug))
+  );
+}
+
+/**
+ * Rank a small on-site shortlist of roles open to the same applicants (`openToSameApplicants`):
+ * fewer than three suggestions beats one the reader can't apply to.
  * Score: same taxonomy role 3 (1 for the generic software-engineer; legacy title role words 2
  * each), +1 per shared skill (up to 4),
  * +1 for the same employer. Needs a role or skill overlap; employer alone is not enough.
@@ -53,7 +87,8 @@ export function relatedJobs(job: JobSummary, candidates: JobSummary[]): JobSumma
         !other.archived &&
         other.id !== job.id &&
         !other.duplicateOf &&
-        !(self.dupGroup && other.dupGroup === self.dupGroup)
+        !(self.dupGroup && other.dupGroup === self.dupGroup) &&
+        openToSameApplicants(self, other)
       );
     })
     .map((candidate) => {

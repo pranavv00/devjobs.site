@@ -54,7 +54,8 @@ export async function closedJobPage(slug: string): Promise<React.ReactElement | 
   const job = await resolve(slug);
   if (!job) return undefined;
   const now = currentTime();
-  const related = relatedJobs(closedSummary(job), getActiveJobs().map(toSummary));
+  // Full records, as on the job page: summaries drop the regions related-jobs.ts judges by.
+  const related = relatedJobs(closedSummary(job), getActiveJobs()).map(toSummary);
   const skills = (job.skills ?? []).slice(0, 8);
   const posted = job.dateKind === 'updated' ? 'Last updated at source' : 'Posted';
   // Link the company only when it has a page now, using the registry's own company key.
