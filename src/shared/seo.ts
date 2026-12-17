@@ -378,6 +378,7 @@ export const CRAWLER_RULES: readonly string[] = [
   'Disallow: /api/',
   'Allow: /api/openapi.json$',
   'Disallow: /matches/jobs.json',
+  'Disallow: /saved/open-jobs.json',
 ];
 /** Agents acting for a person may read everything public, including the API and searches. */
 export const USER_AGENT_RULES: readonly string[] = ['Allow: /'];

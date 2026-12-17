@@ -31,7 +31,7 @@ test('OpenAPI document and API JSON are served noindex', async ({ request }) => 
   expect(doc.openapi).toBe('3.1.0');
   const names = doc.paths['/api/jobs'].get.parameters.map((p: { name: string }) => p.name);
   expect(names).toEqual(expect.arrayContaining(['skill', 'role', 'country', 'region', 'strict']));
-  for (const path of ['/api/jobs?limit=1', '/matches/jobs.json'])
+  for (const path of ['/api/jobs?limit=1', '/matches/jobs.json', '/saved/open-jobs.json'])
     expect((await request.get(path)).headers()['x-robots-tag']).toContain('noindex');
 });
 

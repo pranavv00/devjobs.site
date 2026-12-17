@@ -223,10 +223,12 @@ About the role (description, 46rem column)      Explore: hubLinks (when given)
   `faq-section`, `theme-toggle`, `pagination`, `mobile-menu`, `eligibility`, `key-facts`,
   `duplicate-notice`, `archived-notice`, `also-listed`, `hub-links`, `compact-jobs`,
   `browse-sections`, `matches-empty`, `page-header`, `hub-page`, `direct-answer`, `refreshed`,
-  `related`, `company-more`, `closed-job`, `closed-notice`. Ids `#job-search`, `#job-country`, `#job-region`.
+  `related`, `company-more`, `closed-job`, `closed-notice`, `saved-closed`. Ids `#job-search`, `#job-country`, `#job-region`.
 - **Saved jobs.** `validateSavedJobs` keeps the optional summary fields (`companyLogo` https only,
   `skills`, `role`, `countries`, `worldwide`, `lang`, `locationLabel`) when well-formed and drops
-  them otherwise; records saved before these fields existed stay valid.
+  them otherwise; records saved before these fields existed stay valid. The board downloads
+  `/saved/open-jobs.json` (IDs of open listings) and shows saved jobs missing from it as Archived;
+  saved IDs are never sent to the server.
 - **Error page.** `error.tsx` calls `retry()` (Next 16.2+, re-fetches the segment) and falls
   back to `reset()`.
 
