@@ -11,6 +11,8 @@ from agent.http import FeedClient
 from agent.main import merge_jobs, process_all_jobs
 from agent.normalize import description_sections, is_developer_role, normalize_job, salary_details
 from agent.scraper import SOURCES, scrape_all_jobs
+from agent.ats import ATS_SOURCES
+from agent.tests.test_ats import BOARDS as ATS_TEST_BOARDS, RESPONSES as ATS_RESPONSES
 
 NOW = datetime(2026, 10, 21, 12, tzinfo=timezone.utc)
 POSTED = '2026-10-20T10:00:00Z'
@@ -38,21 +40,30 @@ def fixture(request):
         return httpx.Response(200, json={'jobs': [HIMALAYAS], 'nextCursor': None})
     if host in {'www.arbeitnow.com', 'www.arbeitnow.co.uk'}:
         return httpx.Response(200, json={'data': [{**ARBEITNOW, 'url': f'https://{host}/jobs/python'}, {**ARBEITNOW, 'remote': False}, {**ARBEITNOW, 'title': 'Marketing manager'}], 'links': {'next': None}})
+    if host in ATS_RESPONSES:  # employer ATS boards; their fields are tested in test_ats.py
+        return httpx.Response(200, json=ATS_RESPONSES[host])
     raise AssertionError(f'Unexpected request: {request.url}')
 
 
 class SourceTests(unittest.TestCase):
+    def setUp(self):
+        # One test board per ATS instead of the real list in agent/ats_boards.py.
+        boards = patch.dict('agent.ats.ATS_BOARDS', ATS_TEST_BOARDS, clear=True)
+        boards.start()
+        self.addCleanup(boards.stop)
+
     def scrape(self, sources=None, handler=fixture, **kwargs):
         report = {}
         with FeedClient(transport=httpx.MockTransport(handler), interval=0, sleep=lambda _: None) as client:
             jobs = scrape_all_jobs(sources=sources, client=client, now=NOW, report=report, **kwargs)
         return jobs, report
 
-    def test_all_eight_sources_and_rich_fields(self):
+    def test_all_sources_and_rich_fields(self):
         jobs, report = self.scrape()
         self.assertEqual(set(report), set(SOURCES))
         self.assertTrue(all(item['status'] == 'ok' for item in report.values()))
-        jobs = merge_jobs([], jobs, now=NOW)
+        # The eight aggregator boards; employer ATS records are checked in test_ats.py.
+        jobs = merge_jobs([], [job for job in jobs if job['source'] not in ATS_SOURCES], now=NOW)
         self.assertEqual(len(jobs), 8)
         by_source = {job['source']: job for job in jobs}
         self.assertEqual(by_source['WeWorkRemotely']['applicant_countries'], ['US', 'CA'])

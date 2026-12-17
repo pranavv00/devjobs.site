@@ -70,9 +70,9 @@ export default function AboutPage() {
       <h2>How matching and filtering work</h2>
       <p>
         We detect technologies from listing text and compare your selected skills with the title,
-        detected technologies and short summary. Match percentages describe keyword overlap. They do
-        not predict hiring outcomes. Experience and employment type filters use source text, so
-        confirm those details on the original listing.
+        detected technologies and short summary. Each job shows how many of your skills it mentions.
+        That is keyword overlap and does not predict hiring outcomes. Experience and employment type
+        filters use source text, so confirm those details on the original listing.
       </p>
       <h2>A tracker that stays with you</h2>
       <p>

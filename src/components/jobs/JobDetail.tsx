@@ -10,6 +10,7 @@ import { SaveToggle } from './SaveToggle';
 import { JobDescription } from './JobDescription';
 import { MatchScore } from './MatchScore';
 import { CompactJobList } from './CompactJobList';
+import { BackToResults, JobsCrumb } from './BackToResults';
 import { eligibilityView } from './eligibility';
 import {
   absoluteDate,
@@ -129,7 +130,9 @@ export function JobDetail({
         <Breadcrumbs
           items={[
             { name: 'Home', href: '/' },
-            { name: 'Jobs', href: '/jobs' },
+            // Returns to the /jobs results this job was opened from (plain /jobs otherwise, and
+            // without JS). The JSON-LD breadcrumb in the page stays /jobs.
+            { name: 'Jobs', href: '/jobs', link: <JobsCrumb id={summary.id} /> },
             { name: job.title },
           ]}
         />
@@ -208,21 +211,21 @@ export function JobDetail({
               </Fact>
             </dl>
           </div>
-          {(shown.length > 0 || job.archived) && (
-            <div className={styles.tags}>
-              {job.archived && <Badge tone="caution">Closed</Badge>}
-              <MatchScore job={summary} />
-              {shown.map((tag) => (
-                <Chip key={tag}>{tag}</Chip>
-              ))}
-              {hidden > 0 && (
-                <Chip more>
-                  +{hidden}
-                  <span className="sr-only"> more {hidden === 1 ? 'tag' : 'tags'}</span>
-                </Chip>
-              )}
-            </div>
-          )}
+          {/* Always rendered: the match badge appears after hydration even on listings with no
+              tags (most of them). An empty row is hidden by .tags:empty. */}
+          <div className={styles.tags}>
+            {job.archived && <Badge tone="caution">Closed</Badge>}
+            <MatchScore job={summary} detailed />
+            {shown.map((tag) => (
+              <Chip key={tag}>{tag}</Chip>
+            ))}
+            {hidden > 0 && (
+              <Chip more>
+                +{hidden}
+                <span className="sr-only"> more {hidden === 1 ? 'tag' : 'tags'}</span>
+              </Chip>
+            )}
+          </div>
         </header>
       </div>
 
@@ -491,6 +494,7 @@ export function JobDetail({
             <p className={styles.blockNote}>No close matches right now.</p>
           )}
           <p className={styles.blockMore}>
+            <BackToResults id={summary.id} />
             <Link href="/jobs" prefetch={false}>
               Browse all jobs
             </Link>

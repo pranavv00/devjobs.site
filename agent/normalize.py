@@ -9,7 +9,7 @@ from email.utils import parsedate_to_datetime
 from html import escape, unescape
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString, Tag
 
 from agent.config import MAX_DESCRIPTION_CHARACTERS
 
@@ -155,9 +155,91 @@ def clean_html(value):
             tag.attrs = {}
     result = str(soup)
     if len(result) > MAX_DESCRIPTION_CHARACTERS:
-        # Truncate as escaped text, never cut in the middle of HTML tags/entities.
-        result = f"<p>{escape(soup.get_text(' ', strip=True)[:MAX_DESCRIPTION_CHARACTERS])}</p><p>[Description truncated]</p>"
+        result = _fit_description(soup, MAX_DESCRIPTION_CHARACTERS)
     return result
+
+
+TRUNCATION_NOTE = "<p>[Description truncated]</p>"
+BLOCK_TAGS = {"p", "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6"}
+
+
+# Shrinks cleaned description HTML that is over `limit` characters (MAX_DESCRIPTION_CHARACTERS keeps
+# src/lib/jobs.json small). The result is at most `limit` long, tried in this order:
+# 1. If all of the text fits as plain paragraphs (one <p> per paragraph, list item or heading), use
+#    that. Bold and list markup go, but no text is lost, so there is no truncation note. If the
+#    paragraph tags themselves push it over, all the text goes in one <p>, still with no note.
+#    Keeping every word beats keeping formatting: this is the markup-heavy listing whose text is
+#    under the cap.
+# 2. Otherwise keep the original HTML block by block from the start, so what is kept keeps its
+#    formatting, and add TRUNCATION_NOTE because later blocks were dropped.
+# 3. If not even the first block fits (one huge paragraph), cut the plain paragraphs and add the note.
+# The note appears only when text was really dropped. Every result is under the cap, so cleaning a
+# stored description again (main.merge_jobs does) returns it unchanged.
+def _fit_description(soup, limit):
+    paragraphs = _paragraphs(soup)
+    lean = "".join(f"<p>{escape(p, quote=False)}</p>" for p in paragraphs)
+    if len(lean) <= limit:
+        return lean
+    flat = f"<p>{escape(' '.join(paragraphs), quote=False)}</p>"
+    if len(flat) <= limit:
+        return flat
+    budget = limit - len(TRUNCATION_NOTE)
+    kept = _leading_blocks(soup, budget)
+    if kept:
+        return kept + TRUNCATION_NOTE
+    result = ""
+    for paragraph in paragraphs:
+        room = budget - len(result) - len("<p></p>")
+        if room <= 0:
+            break
+        piece = escape(paragraph, quote=False)
+        if len(piece) > room:
+            # Cut the raw text, then shorten until its escaped form fits, so an entity like &amp;
+            # is never split.
+            cut = paragraph[:room]
+            while len(escape(cut, quote=False)) > room:
+                cut = cut[:-1]
+            result += f"<p>{escape(cut, quote=False)}</p>"
+            break
+        result += f"<p>{piece}</p>"
+    return result + TRUNCATION_NOTE
+
+
+# Text of each block (paragraph, list item, heading, or the text between <br> tags), whitespace
+# collapsed and empty ones skipped. Inline tags like <strong> join into the text around them.
+def _paragraphs(soup):
+    marked = BeautifulSoup(str(soup), "html.parser")
+    for tag in marked.find_all(list(BLOCK_TAGS) + ["br"]):
+        tag.insert_before("\n")
+        tag.insert_after("\n")
+    lines = (" ".join(line.split()) for line in marked.get_text("").split("\n"))
+    return [line for line in lines if line]
+
+
+# The longest run of whole top-level blocks, from the start, that fits in `budget`; "" when not even
+# the first fits. When everything sits inside one wrapper (a feed that wraps the whole description
+# in a <div>, or a single long <ul>), it steps inside and re-adds the wrapper tags, so the cut can
+# fall between the wrapper's own blocks. Cleaned tags carry no attributes, so `<name>` rebuilds them.
+def _leading_blocks(soup, budget):
+    wrappers = []
+    node = soup
+    while True:
+        parts = [part for part in node.children if not (isinstance(part, NavigableString) and not part.strip())]
+        if len(parts) == 1 and isinstance(parts[0], Tag) and parts[0].name in BLOCK_TAGS:
+            wrappers.append(parts[0].name)
+            node = parts[0]
+            continue
+        break
+    opening = "".join(f"<{name}>" for name in wrappers)
+    closing = "".join(f"</{name}>" for name in reversed(wrappers))
+    room = budget - len(opening) - len(closing)
+    kept = ""
+    for part in parts:
+        piece = part.decode() if isinstance(part, Tag) else part.output_ready()
+        if len(kept) + len(piece) > room:
+            break
+        kept += piece
+    return f"{opening}{kept}{closing}" if kept.strip() else ""
 
 
 COUNTRIES = {

@@ -1,7 +1,13 @@
 import type { Metadata } from 'next';
 import { pageMetadata } from '@/lib/metadata';
 import { getActiveJobs, toSummary } from '@/shared/catalog';
-import { TIMEZONE_OFFSETS, filterJobs, filtersFromParams, filtersToParams } from '@/shared/jobs';
+import {
+  MIN_PAY_OPTIONS,
+  TIMEZONE_OFFSETS,
+  filterJobs,
+  filtersFromParams,
+  filtersToParams,
+} from '@/shared/jobs';
 import { facetCounts } from '@/shared/facets';
 import { countryByCode } from '@/shared/locations';
 import { REGIONS, regionLabel } from '@/shared/regions';
@@ -17,6 +23,7 @@ import {
 import { canSyndicate } from '@/shared/sources';
 import { SearchAlert } from '@/components/directory/SearchAlert';
 import { ActiveFilters, jobsUrl, type ActiveFilter } from '@/components/directory/ActiveFilters';
+import { RememberSearch } from '@/components/directory/RememberSearch';
 import { JobList } from '@/components/jobs/JobRow';
 import { withCompanyLogos } from '@/components/jobs/logos';
 import {
@@ -75,6 +82,9 @@ function ranked(counts: Record<string, number>, label: (key: string) => string, 
     .sort((a, b) => b[1] - a[1] || label(a[0]).localeCompare(label(b[0])))
     .map(([value, count]) => ({ value, label: label(value), count }));
 }
+
+/** "$100k+": label for a minimum pay option (annual USD, see `meetsMinPay`). */
+const minPayLabel = (min: string) => `$${Number(min) / 1000}k+`;
 
 const countryName = (code: string) => countryByCode(code)?.name ?? code;
 
@@ -209,6 +219,21 @@ export default async function JobsPage({ searchParams }: Props) {
       note: 'Only pay the listing states. Nothing is estimated.',
     },
     {
+      // Radio group like the others; counts come from facetCounts (MIN_PAY_OPTIONS).
+      name: 'min_pay',
+      field: 'minPay',
+      legend: 'Minimum pay (USD a year)',
+      options: [
+        { value: '', label: 'Any pay' },
+        ...MIN_PAY_OPTIONS.map((value) => ({
+          value,
+          label: minPayLabel(value),
+          count: counts.minPay[value] ?? 0,
+        })),
+      ],
+      note: 'Listings that state yearly pay in US dollars, by the top of the range. Other currencies and hourly pay are never converted, so they are left out.',
+    },
+    {
       name: 'days',
       field: 'days',
       legend: 'Posted within',
@@ -277,6 +302,11 @@ export default async function JobsPage({ searchParams }: Props) {
       without: { experience: '' },
     },
     filters.salary && { label: 'Pay', value: 'Salary listed', without: { salary: false } },
+    filters.minPay && {
+      label: 'Minimum pay',
+      value: `${minPayLabel(filters.minPay)} USD a year`,
+      without: { minPay: undefined },
+    },
     filters.days &&
       filters.days !== '30' && {
         label: 'Posted',
@@ -338,6 +368,8 @@ export default async function JobsPage({ searchParams }: Props) {
         title="Remote developer jobs"
         lede="Narrow by skill, role and where you can work from, then apply at the source."
       />
+      {/* So a job page's "Jobs" breadcrumb can return to this exact search and page. */}
+      <RememberSearch path={jobsUrl(filters, results.page)} />
       <JobsDirectory
         filters={filters}
         facets={facets}

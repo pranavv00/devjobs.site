@@ -79,6 +79,68 @@ test('save, update status, export, remove and cross-tab synchronization work', a
   await expect(second.locator('[data-saved-empty]')).toBeVisible();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 });
+test('an unsaved job can be undone with its status, and unknown statuses survive writes', async ({
+  page,
+}) => {
+  await page.goto('/jobs');
+  const card = page.locator('[data-job-row]').first();
+  const title = await card.locator('h3').innerText();
+  const toggle = card.locator('[data-save-toggle]');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true'); // the click landed after hydration
+  await page.goto('/saved');
+  // A status written by a newer release (a column this version doesn't have) must survive.
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'jobStatuses',
+      JSON.stringify({ ...JSON.parse(localStorage.getItem('jobStatuses') || '{}'), x: 'later' }),
+    ),
+  );
+  await page.getByLabel(`Status for ${title}`, { exact: true }).selectOption('interviewing');
+  const statuses = () => page.evaluate(() => JSON.parse(localStorage.getItem('jobStatuses')!));
+  expect((await statuses()).x).toBe('later');
+  const interviewing = page
+    .getByRole('region', { name: 'Interviewing jobs' })
+    .getByRole('heading', { name: title, exact: true });
+
+  // Removing it from the board offers Undo, which brings back its column too.
+  await page.getByRole('button', { name: `Unsave ${title}`, exact: true }).click();
+  await expect(page.locator('[data-saved-empty]')).toBeVisible();
+  const toast = page.locator('[data-undo-toast]');
+  const message = toast.getByRole('status');
+  await expect(message).toHaveText(`Removed “${title}”.`);
+  // The focused button left with its row, so focus moves to Undo instead of the page top.
+  const undo = toast.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeFocused();
+  await undo.click();
+  await expect(interviewing).toBeVisible();
+  await expect(message).toHaveText(`Restored “${title}”.`);
+  expect(await statuses()).toMatchObject({ x: 'later' });
+
+  // While the toast is up, saving again works as Undo; after Dismiss it is a fresh save.
+  // The job's own status here is one this version doesn't know, as a newer release could write.
+  await page.evaluate(() => {
+    const statuses = JSON.parse(localStorage.getItem('jobStatuses')!);
+    for (const id of Object.keys(statuses)) if (id !== 'x') statuses[id] = 'later-column';
+    localStorage.setItem('jobStatuses', JSON.stringify(statuses));
+  });
+  await page.goto('/jobs');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click();
+  await expect(message).toHaveText(`Removed “${title}”.`);
+  await expect(toggle).toBeFocused(); // a toast never takes focus from a button still on the page
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(message).toBeEmpty();
+  expect(Object.values(await statuses())).toContain('later-column');
+  await toggle.click();
+  await toast.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await expect(message).toBeEmpty();
+  await expect(toggle).toBeFocused();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect(Object.values(await statuses())).not.toContain('later-column');
+});
 test('corrupt storage and blocked writes do not crash the interface', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('savedJobs', '{bad');
@@ -102,9 +164,15 @@ test('skills and detail pages work on mobile', async ({ page }) => {
   await page.getByLabel('Add a skill', { exact: true }).fill('React');
   await page.getByRole('button', { name: 'Add skill', exact: true }).click();
   await expect(page.locator('[data-job-row]').first()).toBeVisible();
-  await expect(page.locator('[data-match-score]').first()).toContainText('% match');
+  // One saved skill: rows say so plainly instead of "100% match"; the job page names it.
+  await expect(page.locator('[data-match-score]').first()).toContainText('Matches your skill');
   await page.locator('[data-job-row] h3 a').first().click();
   await expect(page.getByRole('heading', { name: 'About the role', exact: true })).toBeVisible();
+  // Skills are stored lowercase. Most listings have no tags, so this also covers the tag row
+  // appearing just for the match.
+  await expect(page.locator('[data-match-score]').first()).toContainText(
+    'Matches your skill: react',
+  );
   const panel = page.locator('[data-apply-panel]');
   const apply = panel.locator('a[data-apply]');
   await expect(apply).toBeInViewport();
@@ -266,4 +334,46 @@ test('mobile filters open in a dismissible sheet and keep the GET contract', asy
   await expect(open).toBeFocused();
   await expect(page.locator('[data-active-filter]')).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+test('a job opened from search results links back to those results', async ({ page }) => {
+  const results = '/jobs?skill=python&sort=company&page=2';
+  const stored = () =>
+    page.evaluate(() => JSON.parse(sessionStorage.getItem('lastJobsSearch') ?? 'null'));
+  const crumb = page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Jobs', exact: true });
+  const back = page.locator('[data-back-to-results]');
+
+  // A filtered, sorted second page. Wait until the page records itself (after hydration).
+  await page.goto(results);
+  await expect.poll(stored).toEqual({ from: results });
+  const row = page.locator('[data-job-row] h3 a').first();
+  const href = await row.getAttribute('href');
+  await row.click();
+  await expect(back).toBeVisible();
+  await expect(back).toHaveAttribute('href', results);
+  await expect(crumb).toHaveAttribute('href', results);
+  // A full load of the same page keeps the link (server HTML says /jobs, then it updates).
+  await page.reload();
+  await expect(back).toBeVisible();
+  await expect(crumb).toHaveAttribute('href', results);
+  await crumb.click();
+  await expect(page).toHaveURL(/\/jobs\?.*page=2/);
+  await expect(page.locator('select[name="sort"]')).toHaveValue('company');
+
+  // Another search, a different job opened from it: the first job no longer links back.
+  await page.goto('/jobs?q=react');
+  await expect.poll(stored).toEqual({ from: '/jobs?q=react' });
+  await page.locator(`[data-job-row] h3 a:not([href="${href}"])`).first().click();
+  await expect(back).toHaveAttribute('href', '/jobs?q=react');
+  await page.goto(href!);
+  await expect(page.getByRole('heading', { name: 'About the role', exact: true })).toBeVisible();
+  // The server HTML always says /jobs, so check after hydration and its follow-up render.
+  await page.waitForFunction(
+    (el) => Object.keys(el!).some((key) => key.startsWith('__reactProps')),
+    await crumb.elementHandle(),
+  );
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))));
+  await expect(crumb).toHaveAttribute('href', '/jobs');
+  await expect(back).toHaveCount(0);
 });
