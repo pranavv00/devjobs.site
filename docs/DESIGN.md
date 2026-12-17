@@ -223,7 +223,7 @@ About the role (description, 46rem column)      Explore: hubLinks (when given)
   `faq-section`, `theme-toggle`, `pagination`, `mobile-menu`, `eligibility`, `key-facts`,
   `duplicate-notice`, `archived-notice`, `also-listed`, `hub-links`, `compact-jobs`,
   `browse-sections`, `matches-empty`, `page-header`, `hub-page`, `direct-answer`, `refreshed`,
-  `related`, `company-more`, `closed-job`, `closed-notice`, `saved-closed`. Ids `#job-search`, `#job-country`, `#job-region`.
+  `related`, `company-more`, `closed-job`, `closed-notice`, `saved-closed`, `listings-checked`. Ids `#job-search`, `#job-country`, `#job-region`.
 - **Saved jobs.** `validateSavedJobs` keeps the optional summary fields (`companyLogo` https only,
   `skills`, `role`, `countries`, `worldwide`, `lang`, `locationLabel`) when well-formed and drops
   them otherwise; records saved before these fields existed stay valid. The board downloads
