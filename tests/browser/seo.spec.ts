@@ -80,3 +80,18 @@ test('filtered searches and non-engineering listings are noindex', async ({ requ
   expect(html).toMatch(/name="robots" content="noindex/);
   expect(jsonLdTypes(html)).not.toContain('JobPosting');
 });
+
+test('job pages from sources that forbid republishing stay up but are noindex', async ({
+  request,
+}) => {
+  const { getActiveJobs } = await import('../../src/shared/catalog');
+  const { isIndexableJob } = await import('../../src/shared/indexability');
+  const { canSyndicate } = await import('../../src/shared/sources');
+  const job = getActiveJobs().find((item) => isIndexableJob(item) && !canSyndicate(item));
+  test.skip(!job, 'no Himalayas or Remotive listing in this snapshot');
+  const response = await request.get(`/jobs/${job!.slug}`);
+  expect(response.status()).toBe(200);
+  const html = await response.text();
+  expect(html).toMatch(/name="robots" content="noindex/);
+  expect(jsonLdTypes(html)).not.toContain('JobPosting');
+});

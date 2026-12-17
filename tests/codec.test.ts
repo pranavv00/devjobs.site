@@ -16,6 +16,7 @@ import {
   filterJobs,
   generateJobSlug,
   matchScore,
+  matchedSkills,
   stableId,
   toSummary,
   type JobSummary,
@@ -169,6 +170,9 @@ test('matchScore uses taxonomy skills for known technologies and text otherwise'
   // Without detected skills a known technology falls back to the title and tags.
   assert.equal(matchScore({ ...job, title: 'Go Developer', skills: undefined }, ['golang']), 0);
   assert.equal(matchScore({ ...job, title: 'Go Developer', skills: undefined }, ['Go']), 100);
+  // The badge names the visitor's own words for what matched, in their order.
+  assert.deepEqual(matchedSkills(job, ['fintech', 'Go', 'k8s']), ['fintech', 'k8s']);
+  assert.deepEqual(matchedSkills(job, []), []);
 });
 
 test('browser alias map mirrors taxonomy aliases', () => {

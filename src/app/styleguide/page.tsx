@@ -174,7 +174,7 @@ export default function StyleguidePage() {
         </div>
         <div className={styles.row}>
           <Badge>Neutral</Badge>
-          <Badge tone="accent">72% match</Badge>
+          <Badge tone="accent">2 of 3 skills</Badge>
           <Badge tone="positive">Offer</Badge>
           <Badge tone="caution">Archived</Badge>
           <Badge tone="danger">Failed</Badge>

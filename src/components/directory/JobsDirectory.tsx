@@ -85,6 +85,7 @@ function activeFilterCount(filters: JobFilters) {
     filters.employmentType,
     filters.days && filters.days !== '30',
     filters.salary,
+    filters.minPay,
     filters.source,
     filters.skill,
     filters.role,

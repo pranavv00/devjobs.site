@@ -7,7 +7,9 @@
  * jobs that only list countries inside it, and worldwide jobs.
  */
 import {
+  MIN_PAY_OPTIONS,
   TIMEZONE_OFFSETS,
+  annualUsd,
   compileFilters,
   postedTime,
   timezoneMatch,
@@ -40,6 +42,8 @@ export interface FacetCounts {
   source: Record<string, number>;
   /** Jobs with any salary disclosed. */
   salary: number;
+  /** Jobs whose annual USD pay reaches each `MIN_PAY_OPTIONS` value (see `meetsMinPay`). */
+  minPay: Record<string, number>;
   /** Posted within N days (1, 7, 30). */
   days: Record<string, number>;
   /** Jobs whose stated time zones fit each offset in `TIMEZONE_OFFSETS`, keyed `String(offset)`. */
@@ -61,6 +65,7 @@ const DIMENSIONS: FilterDimension[] = [
   'country',
   'region',
   'timezone',
+  'minPay',
 ];
 const bump = (record: Record<string, number>, key: string) => {
   record[key] = (record[key] ?? 0) + 1;
@@ -194,6 +199,7 @@ function countFacets(
     employmentType: {},
     source: {},
     salary: 0,
+    minPay: Object.fromEntries(MIN_PAY_OPTIONS.map((min) => [min, 0])),
     days: { '1': 0, '7': 0, '30': 0 },
     timezone: {},
     timezoneUnstated: 0,
@@ -234,6 +240,12 @@ function countFacets(
     if (counts('employmentType') && job.employmentType)
       bump(result.employmentType, job.employmentType);
     if (counts('source')) bump(result.source, job.source);
+    if (counts('minPay')) {
+      // Same rule as meetsMinPay, with annualUsd worked out once for all thresholds.
+      const usd = annualUsd(job);
+      if (usd !== undefined)
+        for (const min of MIN_PAY_OPTIONS) if (usd >= Number(min)) result.minPay[min]++;
+    }
     if (counts('salary') && job.salary) result.salary++;
     if (counts('days')) {
       const age = now - postedTime(job);

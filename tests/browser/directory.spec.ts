@@ -399,3 +399,20 @@ test('touch screens: 16px form text (no iOS zoom) and 44px filter rows on a land
   expect(mouse.optionHeight).toBeLessThan(44);
   await desktop.close();
 });
+
+test('directory: minimum pay filter narrows to stated annual USD pay and shows a chip', async ({
+  page,
+}) => {
+  await page.goto('/jobs');
+  const group = page.locator('[data-filter-group="min_pay"]');
+  await expect(group.getByRole('radio', { name: /^Any pay/ })).toBeChecked();
+  const option = group.getByRole('radio', { name: /^\$100k\+/ });
+  const expected = await countIn(option.locator('xpath=..'));
+  expect(expected).toBeGreaterThan(0);
+  await option.check();
+  await expect(page).toHaveURL(/min_pay=100000/);
+  await expect(option).toBeChecked();
+  await expect(page.locator('#results-heading')).toContainText(expected.toLocaleString('en-US'));
+  await expect(page.locator('[data-active-filter]')).toContainText('$100k+ USD a year');
+  expect(await axe(page)).toEqual([]);
+});

@@ -486,7 +486,7 @@ export const FAQS = [
   {
     question: 'How does skill matching work?',
     answer:
-      'Matching compares your saved skills with the title, tags and detected technologies of each job. The percentage shows keyword overlap, not your chance of getting hired. You can edit your skills at any time.',
+      'Matching compares your saved skills with the title, tags and detected technologies of each job. Each job shows how many of your skills it mentions. That is keyword overlap, not your chance of getting hired. You can edit your skills at any time.',
   },
   {
     question: 'Where are my saved jobs stored?',

@@ -5,6 +5,8 @@ import styles from './PageHeader.module.css';
 export interface Crumb {
   name: string;
   href?: string;
+  /** Replaces the default link to `href`, e.g. one that remembers state (JobsCrumb). */
+  link?: ReactNode;
 }
 
 /** Visible breadcrumbs. The last item is the current page and is not a link. */
@@ -15,9 +17,11 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
         {items.map((item, index) =>
           item.href && index < items.length - 1 ? (
             <li key={item.name}>
-              <Link href={item.href} prefetch={false}>
-                {item.name}
-              </Link>
+              {item.link ?? (
+                <Link href={item.href} prefetch={false}>
+                  {item.name}
+                </Link>
+              )}
             </li>
           ) : (
             <li key={item.name}>

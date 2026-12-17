@@ -5,7 +5,7 @@ import styles from './Badge.module.css';
 
 export type Tone = 'neutral' | 'accent' | 'positive' | 'caution' | 'danger';
 
-/** A short status word (Archived, New, 72% match). Always text, never colour alone. */
+/** A short status word (Archived, New, 2 of 3 skills). Always text, never colour alone. */
 export function Badge({
   tone = 'neutral',
   icon,
