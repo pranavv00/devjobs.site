@@ -21,7 +21,7 @@ import {
   serializeJsonLd,
 } from '@/shared/seo';
 import { jobQualifier } from '@/shared/job-qualifiers';
-import { isIndexableJob } from '@/shared/indexability';
+import { isIndexableJobPage } from '@/shared/indexability';
 import { companyHref, hubLinksForJob } from '@/shared/hubs';
 import { relatedJobs } from '@/shared/related-jobs';
 import { JobDetail } from '@/components/jobs/JobDetail';
@@ -65,7 +65,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     // marked noindex: noindex plus a canonical elsewhere sends search engines conflicting signals.
     canonicalPath: `/jobs/${job.duplicateOf ?? job.slug}`,
     type: 'article',
-    noindex: !job.duplicateOf && !isIndexableJob(job),
+    // isIndexableJobPage also keeps sources that forbid republishing (Himalayas, Remotive) out.
+    noindex: !job.duplicateOf && !isIndexableJobPage(job),
   });
 }
 export default async function JobPage({ params }: Props) {

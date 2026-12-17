@@ -1,0 +1,69 @@
+/* No toast: the live region stays in the page (so later messages are announced) but is
+   visually hidden, like .sr-only. It can briefly hold "Restored …" for screen readers. */
+.idle {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.toast {
+  position: fixed;
+  bottom: var(--space-4);
+  left: 50%;
+  /* Over sticky bars, under the site header and any dialog. */
+  z-index: calc(var(--z-header) - 1);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  transform: translateX(-50%);
+  border: 1px solid var(--color-rule-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+  font-size: var(--text-sm);
+}
+.message {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.undo,
+.close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  border-radius: var(--radius-sm);
+}
+.undo {
+  padding: 0 var(--space-3);
+  font-weight: 600;
+  color: var(--color-accent-text);
+}
+.undo:hover,
+.close:hover {
+  background: var(--color-sunken);
+}
+.close {
+  color: var(--color-ink-3);
+}
+/* Job pages below 64rem have a sticky Apply bar at the bottom (JobDetail.module.css .apply):
+   sit above it so Apply and Save stay reachable. Bar = large button + its padding. */
+@media not all and (min-width: 64rem) {
+  :root:has([data-apply-panel]) .toast {
+    bottom: calc(3.25rem + 3 * var(--space-3) + env(safe-area-inset-bottom));
+  }
+}
+@media (forced-colors: active) {
+  .toast {
+    border-color: CanvasText;
+  }
+}

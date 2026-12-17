@@ -132,6 +132,10 @@
   gap: var(--space-2);
   margin-top: var(--space-4);
 }
+/* Nothing to show (no tags, not closed, no skill match): no gap either. */
+.tags:empty {
+  display: none;
+}
 
 /* ----------------------------------------------------------------- Apply */
 .apply {
