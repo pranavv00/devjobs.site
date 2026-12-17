@@ -46,11 +46,13 @@ export function Privacy({ analytics = 'vercel' }: { analytics?: AnalyticsProvide
       label="Privacy"
       title="Privacy policy"
       lede="How this version of DevJobs handles data."
-      meta="Updated Nov 1, 2026"
+      meta="Updated Dec 17, 2026"
     >
       <h2>Saved jobs and skills</h2>
       <p>
-        Saved jobs, application statuses, and skills are stored in your browser’s local storage. The
+        Saved jobs, application statuses, skills, the country you last picked in the job search, and
+        a light or dark theme if you chose one are stored in your browser’s local storage. The
+        country is only offered back to you as a shortcut; picking “Any country” forgets it. The
         site does not send that data to a DevJobs account or database. It is not synced between
         devices. You can remove individual jobs and skills in the interface or clear this site’s
         data in your browser settings. Export a CSV first if you want a backup.

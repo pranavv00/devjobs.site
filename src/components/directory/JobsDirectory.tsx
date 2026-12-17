@@ -19,6 +19,7 @@ import {
 } from '@/shared/jobs';
 import { utcOffset } from '@/components/jobs/format';
 import { trackEvent } from '@/shared/analytics';
+import { useHomeCountry } from '@/shared/storage';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { FilterGroup, type FilterOption } from '@/components/ui/FilterGroup';
 import { Select, TextInput } from '@/components/ui/Field';
@@ -106,6 +107,18 @@ function facetValue(facet: FacetSpec, fields: JobFilters): string {
 const count = (value: number) => value.toLocaleString('en-US');
 
 /**
+ * Moves focus to a filter group after the control that had it goes away. The group is focusable
+ * only for that moment: a permanent tabIndex would let a tap on blank space in the panel take
+ * focus from a field (and close the phone keyboard).
+ */
+function focusGroup(group: HTMLFieldSetElement | null) {
+  if (!group) return;
+  group.tabIndex = -1;
+  group.addEventListener('blur', () => group.removeAttribute('tabindex'), { once: true });
+  group.focus();
+}
+
+/**
  * Search, facets and sort for /jobs. A plain GET form (works without JavaScript; filters are
  * associated through the `form` attribute), progressively enhanced: changes navigate
  * immediately, the URL stays the source of truth, and controls stay mounted so focus survives.
@@ -144,6 +157,12 @@ export function JobsDirectory({
   const edit = (patch: Partial<JobFilters>) => setFields((current) => ({ ...current, ...patch }));
   // Suggested, never applied: the server render has no offset, so the hint appears after hydration.
   const suggestedOffset = useSyncExternalStore(subscribeNever, browserOffset, () => undefined);
+  // The country picked last time; suggested like the time zone, never applied by itself.
+  const { country: homeCountry, rememberCountry } = useHomeCountry();
+  // The "Use …" suggestion buttons disappear once used. Moving focus to their group keeps it
+  // inside the panel (and inside the mobile sheet's focus trap) instead of dropping to <body>.
+  const placeRef = useRef<HTMLFieldSetElement>(null);
+  const timezoneRef = useRef<HTMLFieldSetElement>(null);
 
   /** Navigate to the form's current values, with `patch` applied on top (for buttons). */
   function navigate(eventName: 'search_jobs' | 'filter_jobs', patch: Partial<JobFilters> = {}) {
@@ -207,6 +226,10 @@ export function JobsDirectory({
   const active = activeFilterCount(filters);
   const resultLabel = `${count(total)} ${total === 1 ? 'job' : 'jobs'}`;
   const hasPlace = Boolean(fields.country || fields.region);
+  // Offered only while no place is chosen, and only for a country this catalog lists.
+  const suggestedCountry = hasPlace
+    ? undefined
+    : place.countries.find((option) => option.value === homeCountry);
 
   return (
     <div className={styles.directory} data-directory="">
@@ -256,10 +279,20 @@ export function JobsDirectory({
             aria-describedby="country-hint"
             onChange={(event) => {
               edit({ country: event.target.value || undefined });
+              rememberCountry(event.target.value || undefined);
               navigate('filter_jobs');
             }}
           >
             <option value="">Any country</option>
+            {suggestedCountry && (
+              // Also offered here because on small screens the panel's button sits in a closed
+              // sheet. Listing it applies nothing; only picking it does.
+              <optgroup label="Last picked">
+                <option value={suggestedCountry.value}>
+                  {suggestedCountry.label} ({count(suggestedCountry.count)})
+                </option>
+              </optgroup>
+            )}
             {place.topCountries.length > 0 && (
               <optgroup label="Most listed">
                 {place.topCountries.map((option) => (
@@ -319,7 +352,7 @@ export function JobsDirectory({
             </button>
           </div>
           <div className={styles.panelBody}>
-            <fieldset className={styles.place} data-filter-group="place">
+            <fieldset className={styles.place} data-filter-group="place" ref={placeRef}>
               <legend className={styles.placeLegend}>Where you can work from</legend>
               {hasPlace && place.selectedLabel && place.strictCounts ? (
                 <FilterGroup
@@ -344,6 +377,24 @@ export function JobsDirectory({
                   {count(place.worldwide)} jobs are open worldwide.
                 </p>
               )}
+              {suggestedCountry && (
+                // In the panel, not the search bar: it appears after hydration, and here it
+                // doesn't push the results down (on small screens the panel is a closed sheet).
+                <button
+                  type="button"
+                  className={buttonClass({ variant: 'ghost', size: 'sm' }, styles.useMine)}
+                  data-use-my-country=""
+                  onClick={() => {
+                    edit({ country: suggestedCountry.value });
+                    navigate('filter_jobs', { country: suggestedCountry.value });
+                    focusGroup(placeRef.current);
+                  }}
+                >
+                  <MapPin size={14} aria-hidden="true" />
+                  Use {suggestedCountry.label} again ({count(suggestedCountry.count)}{' '}
+                  {suggestedCountry.count === 1 ? 'job' : 'jobs'})
+                </button>
+              )}
               <div className={styles.regionField}>
                 <label htmlFor="job-region" className={styles.regionLabel}>
                   Region
@@ -364,7 +415,7 @@ export function JobsDirectory({
                 </Select>
               </div>
             </fieldset>
-            <fieldset className={styles.place} data-filter-group="timezone">
+            <fieldset className={styles.place} data-filter-group="timezone" ref={timezoneRef}>
               <legend className={styles.placeLegend}>Your time zone</legend>
               <div className={styles.regionField}>
                 <label htmlFor="job-tz" className={styles.regionLabel}>
@@ -400,6 +451,7 @@ export function JobsDirectory({
                   onClick={() => {
                     edit({ tz: suggestedOffset });
                     navigate('filter_jobs', { tz: suggestedOffset });
+                    focusGroup(timezoneRef.current);
                   }}
                 >
                   <Clock size={14} aria-hidden="true" />

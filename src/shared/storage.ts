@@ -8,7 +8,7 @@ const STATUS_VALUES = ['saved', 'applied', 'interviewing', 'offer'] as const;
 export type JobStatus = (typeof STATUS_VALUES)[number];
 /** How many jobs the saved list keeps; validateSavedJobs drops anything past this. */
 export const MAX_SAVED_JOBS = 1000;
-type StorageKey = 'savedJobs' | 'jobStatuses' | 'userSkills';
+type StorageKey = 'savedJobs' | 'jobStatuses' | 'userSkills' | 'homeCountry';
 function subscribe(callback: () => void) {
   window.addEventListener('storage', callback);
   window.addEventListener(EVENT, callback);
@@ -59,6 +59,15 @@ export function writeStorage(key: StorageKey, value: unknown): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+/** Deletes a key (rather than storing null) and tells every open hook in this tab. */
+function removeStorage(key: StorageKey) {
+  try {
+    localStorage.removeItem(key);
+    window.dispatchEvent(new Event(EVENT));
+  } catch {
+    /* Nothing was stored that could be read back. */
   }
 }
 const SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -294,5 +303,27 @@ export function useSkills() {
   return {
     skills,
     saveSkills: (next: string[]) => writeStorage('userSkills', validateSkills(next)),
+  };
+}
+
+const ISO2 = /^[A-Z]{2}$/;
+
+/**
+ * The country last picked in the /jobs search bar (ISO-2), so a returning visitor is offered it
+ * instead of starting from every country again. Only ever suggested, never applied by itself:
+ * a link someone shares (or an old bookmark) must show exactly the results in its URL.
+ * Only the select records it, so opening a shared link with a country doesn't change what is
+ * remembered; each pick replaces the last one. Picking "Any country" removes the key entirely,
+ * matching the privacy page's promise that it is forgotten.
+ */
+export function useHomeCountry() {
+  const stored = parse(useStorageValue('homeCountry'));
+  const country = typeof stored === 'string' && ISO2.test(stored) ? stored : '';
+  return {
+    country,
+    rememberCountry: (code: string | undefined) => {
+      if (code && ISO2.test(code)) writeStorage('homeCountry', code);
+      else removeStorage('homeCountry');
+    },
   };
 }
