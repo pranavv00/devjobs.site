@@ -107,14 +107,15 @@ test('source HTML is text and inline JSON cannot close a script element', () => 
   assert.ok(!serializeJsonLd({ name: '</script><script>alert(1)</script>' }).includes('<'));
   assert.doesNotThrow(() => JSON.parse(serializeJsonLd({ name: '<&>' })));
 });
-test('job schema omits invented locations, salary numbers and deadlines', () => {
+test('job schema omits invented locations and salary numbers', () => {
   const job = normalizeJobs([raw], NOW)[0];
   assert.equal(jobSchema(job), null);
   const schema = jobSchema({ ...job, applicantCountries: ['US'] });
   assert.ok(schema);
   assert.equal('baseSalary' in schema, false);
   assert.equal('jobLocation' in schema, false);
-  assert.equal('validThrough' in schema, false);
+  // No source deadline: validThrough is when the page closes (posted + 30 days), not a guess.
+  assert.equal(schema.validThrough, '2026-11-19T10:00:00.000Z');
   assert.equal(jobSchema({ ...job, applicantCountries: ['US'], archived: true }), null);
 });
 test('RSS escapes XML and never emits unknown dates or expired listings', () => {
