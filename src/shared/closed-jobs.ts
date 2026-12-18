@@ -12,7 +12,8 @@
  * JobPosting); afterwards it is a normal 404. Browser-safe: no Node imports.
  */
 import policy from '../../agent/lifecycle_policy.json';
-import { DAY, MAX_JOB_AGE_DAYS, stableId, type JobSummary } from './jobs';
+import { DAY, MAX_JOB_AGE_DAYS, stableId, type CatalogJob, type JobSummary } from './jobs';
+import { resolveEligibility } from './locations';
 
 export type ClosedReason = 'aged' | 'expired' | 'removed';
 
@@ -132,8 +133,13 @@ export function closedFromListing(
   };
 }
 
-/** Listing-shaped view for related-job matching (related-jobs.ts); never shown as a listing. */
-export function closedSummary(job: ClosedJob): JobSummary {
+/**
+ * Listing-shaped view for related-job matching (related-jobs.ts); never shown as a listing.
+ * Where it hired comes from its location text (tombstones keep no source country list), so
+ * "Similar roles" on a closed page suggest roles open to the same applicants.
+ */
+export function closedSummary(job: ClosedJob): CatalogJob {
+  const place = resolveEligibility(job.location ?? '');
   return {
     id: job.id,
     slug: job.slug,
@@ -151,6 +157,9 @@ export function closedSummary(job: ClosedJob): JobSummary {
     archived: true,
     ...(job.skills?.length ? { skills: job.skills } : {}),
     ...(job.role ? { role: job.role } : {}),
+    ...(place.countries.length ? { countries: place.countries } : {}),
+    ...(place.regions.length ? { regions: place.regions } : {}),
+    ...(place.worldwide ? { worldwide: true } : {}),
   };
 }
 
