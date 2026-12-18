@@ -136,10 +136,20 @@ export function JobsDirectory({
   const formRef = useRef<HTMLFormElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  // A committed navigation (including Back and Clear) replaces the whole draft.
+  // The query string of this page's latest navigation, until that navigation lands.
+  const [sentParams, setSentParams] = useState<string | null>(null);
+  // A committed navigation (including Back and Clear) replaces the whole draft. One exception:
+  // filters navigate as soon as they change, and results can take a moment, so a visitor may keep
+  // typing in the search box meanwhile. When the navigation that lands is the one we sent (same
+  // query string), keep the box as they left it instead of rolling it back to the sent text (which
+  // is also trimmed, so "react " would lose its space mid-word). It stays a draft: nothing is
+  // searched until they submit or change another filter. Any other navigation, such as Back or
+  // Clear, has a different query string and replaces the box as before.
   if (previousFilters !== filters) {
+    const ours = sentParams !== null && filtersToParams(filters).toString() === sentParams;
     setPreviousFilters(filters);
-    setFields(filters);
+    setFields(ours ? { ...filters, query: fields.query } : filters);
+    setSentParams(null);
   }
   const edit = (patch: Partial<JobFilters>) => setFields((current) => ({ ...current, ...patch }));
   // Suggested, never applied: the server render has no offset, so the hint appears after hydration.
@@ -160,6 +170,7 @@ export function JobsDirectory({
       has_location: Boolean(next.country || next.region || next.location),
       salary: next.salary,
     });
+    setSentParams(params);
     startTransition(() => router.push(`/jobs${params ? `?${params}` : ''}`, { scroll: false }));
   }
 
@@ -457,8 +468,9 @@ export function JobsDirectory({
             </button>
           </div>
           <div className={styles.sheetFoot}>
+            {/* `total` is the count for the last results that arrived, so say so while new ones load. */}
             <Button variant="primary" block onClick={closeSheet}>
-              Show {resultLabel}
+              {pending ? 'Updating results…' : `Show ${resultLabel}`}
             </Button>
           </div>
         </div>
