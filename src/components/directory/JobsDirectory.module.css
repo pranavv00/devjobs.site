@@ -45,6 +45,11 @@
   padding: var(--space-4) 0;
   border-top: 1px solid var(--color-ink);
 }
+/* Focus lands on the group only after a "Use …" suggestion is used (focusGroup); the next Tab
+   reaches its first control, so no ring around the whole group (same as #main-content). */
+.place:focus {
+  outline: none;
+}
 .placeLegend {
   float: left;
   width: 100%;

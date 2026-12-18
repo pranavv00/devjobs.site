@@ -341,6 +341,64 @@ test('directory: the browser time zone is suggested, applied only when picked', 
   await context.close();
 });
 
+test('directory: the last picked country is suggested, applied only when picked', async ({
+  browser,
+}) => {
+  // The time zone suggestion renders after hydration, so it shows the page is interactive
+  // before any "nothing is offered" check, which would otherwise pass on the server HTML.
+  const context = await browser.newContext({ timezoneId: 'Asia/Kolkata' });
+  const page = await context.newPage();
+  const hydrated = page.locator('[data-use-my-timezone]');
+  const country = page.locator('#job-country');
+  const suggestion = page.locator('[data-use-my-country]');
+  const lastPicked = page.locator('#job-country optgroup[label="Last picked"]');
+  await page.goto('/jobs');
+  await expect(hydrated).toBeVisible();
+  await expect(country).toHaveValue('');
+  await expect(suggestion).toHaveCount(0);
+  await expect(lastPicked).toHaveCount(0);
+
+  // Picking a country remembers it; the next visit offers it without applying it.
+  await country.selectOption('CA');
+  await expect(page).toHaveURL(/[?&]country=CA/);
+  await page.goto('/jobs');
+  await expect(hydrated).toBeVisible();
+  await expect(suggestion).toContainText('Use Canada again');
+  await expect(lastPicked.locator('option[value="CA"]')).toHaveCount(1);
+  await expect(page).not.toHaveURL(/country=/);
+  await expect(country).toHaveValue('');
+  // The count in "Use Canada again (1,234 jobs)" is the count the results then show.
+  const offered = Number(
+    /\(([\d,]+) jobs?\)/.exec(await suggestion.innerText())![1].replace(/,/g, ''),
+  );
+  await suggestion.click();
+  await expect(page).toHaveURL(/[?&]country=CA/);
+  await expect(country).toHaveValue('CA');
+  await expect(suggestion).toHaveCount(0);
+  // Focus stays in the filter panel instead of falling back to the page.
+  await expect(page.locator('[data-filter-group="place"]')).toBeFocused();
+  await expect.poll(() => resultCount(page)).toBe(offered);
+
+  // A shared link with another country shows that country and doesn't change what's remembered.
+  await page.goto('/jobs?country=DE');
+  await expect(hydrated).toBeVisible();
+  await expect(country).toHaveValue('DE');
+  await expect(suggestion).toHaveCount(0);
+  await page.goto('/jobs');
+  await expect(suggestion).toContainText('Use Canada again');
+
+  // Picking "Any country" forgets it.
+  await page.goto('/jobs?country=CA');
+  await expect(hydrated).toBeVisible();
+  await country.selectOption('');
+  await expect(page).not.toHaveURL(/country=/);
+  await page.reload();
+  await expect(hydrated).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('homeCountry'))).toBeNull();
+  await expect(suggestion).toHaveCount(0);
+  await context.close();
+});
+
 test('mobile RSS alerts follow applied filters and work without clipboard access', async ({
   page,
 }) => {
