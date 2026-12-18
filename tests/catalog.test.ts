@@ -37,6 +37,37 @@ test('catalog resolves IDs and legacy slugs like the full snapshot', () => {
   assert.equal(catalog.findJob('no-such-job'), undefined);
 });
 
+test('saved open-jobs route lists exactly the open listings, and not closed ones', async () => {
+  // The Saved board marks a saved job "Archived" when its ID is missing here, so a missing open
+  // listing would wrongly tell someone their job closed.
+  const { GET } = await import('../src/app/saved/open-jobs.json/route');
+  const listed = async () => {
+    const response = GET();
+    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex');
+    return new Set<string>((await response.json()).ids);
+  };
+  // The same set the job page resolves as open (duplicates included).
+  const ids = await listed();
+  assert.ok(ids.size > 0);
+  assert.deepEqual(ids, new Set(catalog.getAllJobs().map((job) => job.id)));
+
+  // Move the clock past the oldest listing's 30 days: it closes, and leaves the list.
+  const oldest = catalog
+    .getAllJobs()
+    .reduce((a, b) => (Date.parse(a.posted_at) <= Date.parse(b.posted_at) ? a : b));
+  const previous = process.env[catalog.CATALOG_CLOCK_ENV];
+  process.env[catalog.CATALOG_CLOCK_ENV] = String(Date.parse(oldest.posted_at) + 31 * 86_400_000);
+  try {
+    assert.equal(catalog.findJob(oldest.id), undefined);
+    const later = await listed();
+    assert.ok(!later.has(oldest.id), 'a closed listing is listed as open');
+    assert.deepEqual(later, new Set(catalog.getAllJobs().map((job) => job.id)));
+  } finally {
+    if (previous === undefined) delete process.env[catalog.CATALOG_CLOCK_ENV];
+    else process.env[catalog.CATALOG_CLOCK_ENV] = previous;
+  }
+});
+
 test('matches listings route serves every active job summary', async () => {
   // Round 2: the payload is the compact summaries encoding (job-codec.ts) instead of a plain
   // array; decoded, it must equal the active summaries exactly and carry no server-only facts.

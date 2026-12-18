@@ -354,6 +354,7 @@ test('robots.txt: public pages crawlable, searches and API permutations not, age
       '/api/jobs',
       '/api/jobs?q=go',
       '/matches/jobs.json',
+      '/saved/open-jobs.json',
     ])
       assert.ok(!isAllowed(robots, agent, path), `${agent} may not fetch ${path}`);
   }
