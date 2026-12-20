@@ -98,7 +98,12 @@ export function MobileMenu() {
         aria-label="Main"
         className={styles.menuPanel}
         onClick={(event) => {
-          if ((event.target as Element).closest('a')) ref.current?.removeAttribute('open');
+          // A modified click opens a new tab and leaves this page as it is, so the menu stays.
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          if (!(event.target as Element).closest('a')) return;
+          ref.current?.removeAttribute('open');
+          // The link just tapped is now hidden; hand focus back to the menu button.
+          ref.current?.querySelector('summary')?.focus();
         }}
       >
         <ul role="list">
