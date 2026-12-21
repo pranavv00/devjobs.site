@@ -8,7 +8,8 @@ import {
   parseLocation,
   resolveEligibility,
 } from '../src/shared/locations';
-import { REGIONS, inRegion, regionsRelated } from '../src/shared/regions';
+import { COUNTRY_CODES, REGIONS, inRegion, regionsRelated } from '../src/shared/regions';
+import { filtersFromParams } from '../src/shared/jobs';
 
 test('country table covers ISO-3166 with unique codes and slugs', () => {
   assert.ok(COUNTRIES.length >= 245, `${COUNTRIES.length}`);
@@ -174,4 +175,18 @@ test('a stale canonical slug still resolves through its ID', async () => {
   assert.notEqual(stale, job.slug);
   assert.equal(catalog.findJob(stale)?.slug, job.slug);
   assert.equal(catalog.findJob(`unrelated-${job.id}x`), undefined);
+});
+
+test('COUNTRY_CODES matches the country table exactly', () => {
+  assert.deepEqual([...COUNTRY_CODES].sort(), COUNTRIES.map((c) => c.code).sort());
+});
+
+test('filtersFromParams drops unknown places instead of applying them', () => {
+  const parse = (query: string) => filtersFromParams(new URLSearchParams(query));
+  assert.equal(parse('region=foo').region, undefined);
+  assert.equal(parse('country=ZZ').country, undefined);
+  assert.equal(parse('region=foo&strict=1').strict, undefined); // strict needs a real place
+  assert.equal(parse('region=europe').region, 'europe');
+  assert.equal(parse('country=in').country, 'IN');
+  assert.equal(parse('country=IN&strict=1').strict, true);
 });
