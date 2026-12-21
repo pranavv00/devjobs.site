@@ -51,9 +51,9 @@ test('a 404 page has its own title and one consistent robots directive', async (
     expect(response!.status()).toBe(404);
     await expect(page).toHaveTitle(/^Page not found/);
     // Next adds `noindex` for 404s; the layout's `index, follow` must not sit beside it.
-    const robots = await page.locator('meta[name="robots"]').evaluateAll((tags) =>
-      tags.map((tag) => tag.getAttribute('content') ?? ''),
-    );
+    const robots = await page
+      .locator('meta[name="robots"]')
+      .evaluateAll((tags) => tags.map((tag) => tag.getAttribute('content') ?? ''));
     expect(robots.length).toBeGreaterThan(0);
     expect(robots.every((content) => content.includes('noindex'))).toBe(true);
   }
