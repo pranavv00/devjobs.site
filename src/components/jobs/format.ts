@@ -3,7 +3,7 @@
  * they never infer facts the listing does not contain. Full original strings stay available
  * (title attributes, the job detail page) wherever a value is shortened.
  */
-import type { JobSummary } from '@/shared/jobs';
+import type { Job, JobSummary } from '@/shared/jobs';
 import { JOB_SOURCES } from '@/shared/sources';
 
 const HOUR = 3_600_000;
@@ -53,6 +53,26 @@ export function relativeAgeLong(value: string, now: number): string {
   if (days < 60) return `${days} ${days === 1 ? 'day' : 'days'} ago`;
   const months = Math.floor(days / 30);
   return `${months} months ago`;
+}
+
+/** How many days apart the source's date and our first sighting must be before we mention it. */
+export const REDATED_AFTER_DAYS = 7;
+/**
+ * When DevJobs first saw a listing, returned only when that was at least a day before the
+ * source's own date (a later first sighting just means we found it late, which says nothing
+ * about the role). `redated` marks a source date at least
+ * `REDATED_AFTER_DAYS` newer than the first sighting: the source re-dated (bumped or reposted) a
+ * role it was already listing, so the role has been open longer than its date suggests, one of
+ * the common signs of a "ghost" job. Both dates are facts we recorded; nothing is guessed.
+ */
+export function listingHistory(
+  job: Pick<Job, 'posted_at' | 'firstSeenAt'>,
+): { firstSeen: string; redated: boolean } | undefined {
+  const { firstSeenAt, posted_at } = job;
+  if (!isValidDate(firstSeenAt) || !isValidDate(posted_at)) return undefined;
+  const gap = (Date.parse(posted_at) - Date.parse(firstSeenAt)) / DAY;
+  if (gap < 1) return undefined;
+  return { firstSeen: firstSeenAt, redated: gap >= REDATED_AFTER_DAYS };
 }
 
 export function dateLabel(job: Pick<JobSummary, 'dateKind'>): 'Posted' | 'Updated' {
