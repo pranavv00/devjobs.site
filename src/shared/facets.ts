@@ -42,6 +42,10 @@ export interface FacetCounts {
   source: Record<string, number>;
   /** Jobs with any salary disclosed. */
   salary: number;
+  /** Jobs whose own text says they sponsor visas (`visa=1`). */
+  visa: number;
+  /** Jobs whose own text offers relocation help (`relocation=1`). */
+  relocation: number;
   /** Jobs whose annual USD pay reaches each `MIN_PAY_OPTIONS` value (see `meetsMinPay`). */
   minPay: Record<string, number>;
   /** Posted within N days (1, 7, 30). */
@@ -59,6 +63,8 @@ const DIMENSIONS: FilterDimension[] = [
   'employmentType',
   'source',
   'salary',
+  'visa',
+  'relocation',
   'days',
   'skill',
   'role',
@@ -199,6 +205,8 @@ function countFacets(
     employmentType: {},
     source: {},
     salary: 0,
+    visa: 0,
+    relocation: 0,
     minPay: Object.fromEntries(MIN_PAY_OPTIONS.map((min) => [min, 0])),
     days: { '1': 0, '7': 0, '30': 0 },
     timezone: {},
@@ -247,6 +255,8 @@ function countFacets(
         for (const min of MIN_PAY_OPTIONS) if (usd >= Number(min)) result.minPay[min]++;
     }
     if (counts('salary') && job.salary) result.salary++;
+    if (counts('visa') && job.visa === 'offered') result.visa++;
+    if (counts('relocation') && job.relocation) result.relocation++;
     if (counts('days')) {
       const age = now - postedTime(job);
       if (age >= 0)

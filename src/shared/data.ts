@@ -2,6 +2,7 @@ import rawJobs from '../lib/jobs.json';
 import { canSyndicate } from './sources';
 import { assignDuplicateGroups, markDuplicates } from './duplicates';
 import { enrich, jobQuality } from './enrich';
+import { visaFacts } from './visa';
 import {
   DAY,
   MAX_JOB_AGE_DAYS,
@@ -203,6 +204,8 @@ export function normalizeJobs(input: unknown, now = Date.now()): Job[] {
         firstSeenAt: knownDate(raw.first_seen_at, now),
         timezoneRestrictions: stringList(raw.timezone_restrictions),
         ...timezoneFacts(stringList(raw.timezone_restrictions)),
+        // Visa sponsorship and relocation help, only where the listing's own words say so.
+        ...visaFacts(`${title}.\n${description}`),
         categories,
         allowSyndication: canSyndicate({
           source: string(raw.source),

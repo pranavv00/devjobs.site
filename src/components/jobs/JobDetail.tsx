@@ -12,6 +12,7 @@ import { MatchScore } from './MatchScore';
 import { CompactJobList } from './CompactJobList';
 import { BackToResults, JobsCrumb } from './BackToResults';
 import { eligibilityView } from './eligibility';
+import { visaEvidence, visaFacts } from '@/shared/visa';
 import {
   absoluteDate,
   dateLabel,
@@ -111,6 +112,11 @@ export function JobDetail({
   const employment = employmentLabel(job.sourceEmploymentType || job.employmentType);
   const experience = job.experienceLevel || experienceLabel(job.experience);
   const place = eligibilityView(job);
+  // Same text and rules as the index's `visa=1` filter (data.ts), so the page and the filter agree;
+  // the quote lets people check the listing's own words instead of trusting a label.
+  const visaText = `${job.title}.\n${job.description}`;
+  const visa = visaFacts(visaText);
+  const visaQuote = visa.visa ? visaEvidence(visaText) : undefined;
   const { shown, hidden } = visibleTags(job.tags, 8);
   const logo = job.companyLogo || companyLogo;
   const confirmed = [lastConfirmedOpen, job.lastSeenAt].find(isValidDate);
@@ -305,6 +311,27 @@ export function JobDetail({
               <div>
                 <dt>Time zones</dt>
                 <dd className={styles.mono}>{place.timezones.join(', ')}</dd>
+              </div>
+            )}
+            {visa.visa && (
+              <div data-visa={visa.visa}>
+                <dt>Visa</dt>
+                <dd>
+                  {visa.visa === 'offered'
+                    ? 'The listing says it sponsors visas'
+                    : 'The listing says it can’t sponsor visas'}
+                  {visaQuote && (
+                    <p className={styles.rowNote}>
+                      <q>{visaQuote}</q>
+                    </p>
+                  )}
+                </dd>
+              </div>
+            )}
+            {visa.relocation && (
+              <div data-relocation="">
+                <dt>Relocation</dt>
+                <dd>The listing offers relocation help</dd>
               </div>
             )}
             {!place.asWrittenRedundant && (
