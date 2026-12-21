@@ -26,7 +26,11 @@ function titleLink(row: Element): HTMLAnchorElement | null {
 }
 
 function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+  // Shift is left to other tools (and Shift+letter is a different key); CapsLock still works
+  // because the key is lowercased below.
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+    return;
+  if (event.nativeEvent.isComposing) return;
   const target = event.target as HTMLElement;
   if (target.closest('input, select, textarea, [contenteditable="true"]')) return;
   const row = target.closest('[data-job-row]');
@@ -41,6 +45,9 @@ function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     link.focus();
     // Keep the row in view without jumping the page when it already is.
     link.scrollIntoView({ block: 'nearest' });
+  } else if (event.repeat) {
+    // A held `s` would flip the save on and off; a held `o` would start several navigations.
+    return;
   } else if (key === 's') {
     const save = row.querySelector<HTMLButtonElement>('[data-save-toggle]');
     if (!save) return;

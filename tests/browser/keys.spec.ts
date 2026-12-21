@@ -29,19 +29,30 @@ test('job list shortcuts: j/k move between jobs, s saves, o opens', async ({ pag
   // o opens the job.
   const href = await link(0).getAttribute('href');
   await page.keyboard.press('o');
-  await expect(page).toHaveURL(new RegExp(`${href}$`));
+  await expect(page).toHaveURL((url) => url.pathname === href);
 });
 
-test('job list shortcuts never fire while typing or outside the list', async ({ page }) => {
+test('job list shortcuts never fire while typing or once focus leaves the list', async ({
+  page,
+}) => {
   await page.goto('/jobs');
+  const first = page.locator('[data-job-keys] [data-job-row] a[data-track-view]').first();
+  const second = page.locator('[data-job-keys] [data-job-row] a[data-track-view]').nth(1);
+  // Hydrated: the shortcut works from a row.
+  await expect(async () => {
+    await first.focus();
+    await page.keyboard.press('j');
+    await expect(second).toBeFocused({ timeout: 500 });
+  }).toPass();
+  // Typing in the search box types; nothing navigates.
   const search = page.getByRole('searchbox').first();
   await search.fill('');
   await search.press('j');
-  await search.press('s');
-  await expect(search).toHaveValue('js');
+  await search.press('o');
+  await expect(search).toHaveValue('jo');
   await expect(page).toHaveURL(/\/jobs$/);
-  // With focus outside the list, the keys do nothing.
-  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  // Focus left the list: o does nothing.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press('o');
   await expect(page).toHaveURL(/\/jobs$/);
 });
