@@ -384,7 +384,11 @@ export function JobDetail({
               </dd>
             </div>
             {history && (
-              <div data-first-seen={history.redated ? 'redated' : ''}>
+              <div
+                data-first-seen={
+                  !history.redated ? '' : job.dateKind === 'updated' ? 'updated' : 'redated'
+                }
+              >
                 <dt>First seen on DevJobs</dt>
                 <dd>
                   <time className={styles.mono} dateTime={history.firstSeen}>

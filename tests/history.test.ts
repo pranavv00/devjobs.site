@@ -21,4 +21,7 @@ test('listingHistory: shown only when we saw the listing before the source’s d
     firstSeen: '2026-10-31T00:00:00Z',
     redated: true,
   });
+  // Boundaries: exactly 1 day is shown, exactly 7 days counts as re-dated.
+  assert.equal(listingHistory(at('2026-12-10T00:00:00Z', '2026-12-09T00:00:00Z'))?.redated, false);
+  assert.equal(listingHistory(at('2026-12-10T00:00:00Z', '2026-12-03T00:00:00Z'))?.redated, true);
 });
