@@ -17,7 +17,10 @@ test('visa=1 lists only jobs that say they sponsor, and the filter can be remove
   await page.goto('/jobs?visa=1');
   const checkbox = page.getByRole('checkbox', { name: /Says it sponsors visas/ });
   await expect(checkbox).toBeChecked();
-  await expect(page.getByText('Sponsors visas', { exact: true })).toBeVisible();
+  // The active-filter chip; its visible text is split across spans, so find it by its label.
+  await expect(
+    page.getByRole('link', { name: 'Remove filter Visa: Sponsors visas' }),
+  ).toBeVisible();
   const heading = page.locator('#results-heading');
   await expect(heading).toContainText(/\d/);
   // Unticking it goes back to every listing.
