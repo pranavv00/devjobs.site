@@ -175,6 +175,15 @@ export function JobsDirectory({
     panel?.querySelector<HTMLElement>('[data-sheet-close]')?.focus();
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    // From 64rem up the filters sit inline and the sheet's close, "Show N jobs" and Filters
+    // buttons are hidden (JobsDirectory.module.css). If the screen widens while the sheet is open
+    // (a tablet rotated to landscape), nothing visible could close it and the page would stay
+    // scroll-locked with Tab trapped in the panel, so close it as soon as that layout applies.
+    const wide = window.matchMedia('(min-width: 64rem)');
+    function onWiden() {
+      if (wide.matches) setSheetOpen(false);
+    }
+    wide.addEventListener('change', onWiden);
     function onKey(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -200,6 +209,7 @@ export function JobsDirectory({
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
+      wide.removeEventListener('change', onWiden);
       document.body.style.overflow = previousOverflow;
     };
   }, [sheetOpen, closeSheet]);
