@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { visaEvidence, visaFacts } from '../src/shared/visa';
+import { visaFacts } from '../src/shared/visa';
 import {
   filterJobs,
   filtersFromParams,
@@ -31,6 +31,13 @@ const REFUSALS = [
   'Applicants for this position must not now, nor at any point in the future, require sponsorship for employment.',
   'Please note that for this position, we are not able to consider candidates who currently or in the future will require visa sponsorship.',
   'HYBRID (No Visa Transfers or Sponsorships Available)',
+  // Negations after the visa words.
+  'Visa sponsorship cannot be provided.',
+  'Visa sponsorship isn’t available.',
+  'Visa sponsorship is unavailable for this role.',
+  'Visa sponsorship: No',
+  'Sponsorship available: No',
+  'We can neither sponsor visas nor transfer them.',
 ];
 const SILENT = [
   '',
@@ -39,6 +46,19 @@ const SILENT = [
   'Clearance sponsorship available for the right candidate.', // security clearance, not a visa
   'Partner with executive sponsorship to land the roadmap.',
   'Experience with card networks (Visa, Mastercard).',
+  // Questions and headings don't offer anything.
+  'Is visa sponsorship available?',
+  'Visa sponsorship required? Yes/No',
+  'Visa Sponsorship\nDetails below.',
+  'We help you prepare for your visa interview.',
+  // Bare "sponsorship" that isn't about visas.
+  'Applicants must be able to work without sponsorship for an export license.',
+  'Our CTO is not just a sponsor of the project.',
+  // Hedged or partial: neither a clear yes nor a clear no.
+  'We are unable to sponsor visas for roles outside of engineering and product.',
+  'Visa sponsorship is not guaranteed.',
+  'Candidates able to work without sponsorship are preferred.',
+  'Visa sponsorship is available only for senior roles.',
 ];
 
 test('visaFacts reads offers, refusals and silence from the listing’s own words', () => {
@@ -65,14 +85,20 @@ test('visaFacts reads relocation help, and its refusals', () => {
   assert.equal(visaFacts('Candidates open to relocation are welcome.').relocation, undefined);
 });
 
-test('visaEvidence quotes the deciding sentence', () => {
+test('visaQuote is the deciding sentence', () => {
   const text = 'Great team. Base salary $150k. Visa sponsorship is available. Hybrid in NYC.';
-  assert.equal(visaEvidence(text), 'Visa sponsorship is available');
-  assert.equal(visaEvidence('Nothing about it here.'), undefined);
-  assert.ok(
-    (visaEvidence(`${'x'.repeat(400)} We can sponsor visas ${'y'.repeat(400)}`) ?? '').length <=
-      200,
-  );
+  assert.equal(visaFacts(text).visaQuote, 'Visa sponsorship is available');
+  assert.equal(visaFacts('Nothing about it here.').visaQuote, undefined);
+  const long = visaFacts(`${'x'.repeat(400)} We can sponsor visas ${'y'.repeat(400)}`).visaQuote;
+  assert.ok(long && long.length <= 200);
+});
+
+test('long descriptions stay fast (no quadratic patterns)', () => {
+  const unpunctuated = 'word '.repeat(16_000); // 80 KB with no sentence breaks
+  const started = performance.now();
+  visaFacts(unpunctuated);
+  visaFacts(`${'Visa sponsorship details were not provided '.repeat(500)}.`);
+  assert.ok(performance.now() - started < 1500, `${performance.now() - started} ms`);
 });
 
 const job = (slug: string, extra: Partial<CatalogJob>): CatalogJob => ({
@@ -146,9 +172,9 @@ function strip(record: CatalogJob & { detail?: number }) {
   return copy as unknown as Parameters<typeof encodeIndex>[0][number];
 }
 
-test('visaEvidence drops list bullets from the quote', () => {
+test('the quote drops list bullets', () => {
   assert.equal(
-    visaEvidence('Perks:\n• Visa and work permit support if required'),
+    visaFacts('Perks:\n• Visa and work permit support if required').visaQuote,
     'Visa and work permit support if required',
   );
 });

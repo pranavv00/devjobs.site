@@ -86,6 +86,11 @@ export interface Job extends JobSummary, JobFacts {
   companyUrl?: string;
   categories?: string[];
   allowSyndication?: boolean;
+  /**
+   * The listing's sentence that set `visa` (visa.ts), quoted on the job page. Detail records
+   * only: worked out at build time so the page never runs the patterns on the Worker.
+   */
+  visaQuote?: string;
 }
 /** Anything the filters, facets and statistics accept: summaries, index records, full jobs. */
 export type CatalogJob = JobSummary & JobFacts;
