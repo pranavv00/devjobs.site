@@ -256,6 +256,12 @@ Section (split): Questions (Faq; no FAQPage JSON-LD on landing pages)
 Section (split): How these numbers are calculated (MethodNote)
 ```
 
+- **Remembered country.** The /jobs country select stores the last pick in local storage
+  (`homeCountry`, ISO-2; "Any country" removes it; the chip and Clear all only change the
+  results). The filter panel then offers "Use {country} again (N jobs)", like the time zone
+  suggestion, and the select lists it under "Last picked". It is never applied without a click,
+  so shared links and bookmarks show exactly the results in their URL. Test hook
+  `use-my-country`.
 - **Rhythm.** The first section after a `PageHeader` sits at half the section gap
   (`[data-page-header] + section`), and a header that ends in a stat strip keeps only
   `--space-4` of padding below it. Between sections the full `--section-gap` applies. Never add a

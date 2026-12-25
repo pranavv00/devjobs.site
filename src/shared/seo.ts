@@ -491,6 +491,6 @@ export const FAQS = [
   {
     question: 'Where are my saved jobs stored?',
     answer:
-      'Saved jobs, application statuses, and skills stay in this browser’s local storage. They are not synced between devices. Export your jobs as CSV for a backup before clearing browser data.',
+      'Saved jobs, application statuses, skills, and the country you last picked in the job search stay in this browser’s local storage. They are not synced between devices. Export your jobs as CSV for a backup before clearing browser data.',
   },
 ];
