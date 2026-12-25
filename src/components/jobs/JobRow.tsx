@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { displayLocation, type JobSummary } from '@/shared/jobs';
 import { Badge, Chip } from '@/components/ui/Badge';
+import { LinkPending } from '@/components/ui/LinkPending';
 import { CompanyLogo } from './CompanyLogo';
 import { MatchScore } from './MatchScore';
 import { SaveToggle } from './SaveToggle';
@@ -83,6 +84,7 @@ export function JobRow({
               data-track-view={job.source}
             >
               {job.title}
+              <LinkPending />
             </Link>
           </Heading>
           <p className={styles.meta}>
