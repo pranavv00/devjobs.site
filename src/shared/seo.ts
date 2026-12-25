@@ -1,4 +1,5 @@
 import { generateJobSlug, hasOutlierAnnualUsd, type Job, type JobSummary } from './jobs';
+import { closesAt } from './closed-jobs';
 import { isIndexableJob } from './indexability';
 import { countryByCode } from './locations';
 import { canSyndicate } from './sources';
@@ -123,7 +124,8 @@ function baseSalary(job: Job) {
  * - `datePosted` only from a real publication date (never an update date);
  * - remote eligibility only as named countries (see eligibleCountries);
  * - `baseSalary` only from structured pay with currency and a Google-supported unit;
- * - `employmentType` only when the source states it; `validThrough` only when known.
+ * - `employmentType` only when the source states it;
+ * - `validThrough` is when this page closes (closed-jobs.ts#closesAt), not a guess.
  */
 export function jobSchema(job: Job) {
   const countries = eligibleCountries(job);
@@ -140,8 +142,14 @@ export function jobSchema(job: Job) {
   )
     return null;
   const salary = baseSalary(job);
-  const validThrough =
-    job.validThrough && !Number.isNaN(Date.parse(job.validThrough)) ? job.validThrough : undefined;
+  // Google asks for an expiry date so it can drop the job when it stops taking applicants. Few
+  // sources send one, so use the moment this listing closes on its own: the source's date or the
+  // age limit (MAX_JOB_AGE_DAYS), whichever is first. The page itself switches to the closed page
+  // (no JobPosting, ClosedJob.tsx) at the next catalog refresh after that (catalog.ts#catalogNow),
+  // so for a few hours an open page can carry a validThrough just past. Google reads that as
+  // expired, which is the right answer; the CI audit pins its clock to the catalog's and passes.
+  const closes = closesAt(job);
+  const validThrough = closes === undefined ? undefined : new Date(closes).toISOString();
   return {
     '@context': 'https://schema.org',
     '@type': 'JobPosting',
