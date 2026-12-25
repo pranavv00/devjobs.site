@@ -25,6 +25,7 @@ import { SearchAlert } from '@/components/directory/SearchAlert';
 import { ActiveFilters, jobsUrl, type ActiveFilter } from '@/components/directory/ActiveFilters';
 import { RememberSearch } from '@/components/directory/RememberSearch';
 import { JobList } from '@/components/jobs/JobRow';
+import { JobListKeys } from '@/components/jobs/JobListKeys';
 import { withCompanyLogos } from '@/components/jobs/logos';
 import {
   currentTime,
@@ -384,7 +385,9 @@ export default async function JobsPage({ searchParams }: Props) {
         )}
         {rows.length ? (
           <>
-            <JobList jobs={rows} now={now} label="Job results" />
+            <JobListKeys>
+              <JobList jobs={rows} now={now} label="Job results" />
+            </JobListKeys>
             <Pagination
               page={results.page}
               pages={results.pages}
@@ -394,6 +397,10 @@ export default async function JobsPage({ searchParams }: Props) {
                 results.start + rows.length,
               )} of ${formatCount(results.total)}`}
             />
+            <p className={styles.keysHint}>
+              Keyboard: Tab to a job, then <kbd>j</kbd> and <kbd>k</kbd> move between jobs,{' '}
+              <kbd>s</kbd> saves and <kbd>o</kbd> opens.
+            </p>
           </>
         ) : (
           <div className={styles.empty}>
