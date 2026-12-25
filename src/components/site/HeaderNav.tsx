@@ -89,7 +89,23 @@ export function MobileMenu() {
         <Menu className={styles.menuOpenIcon} size={20} aria-hidden="true" />
         <X className={styles.menuCloseIcon} size={20} aria-hidden="true" />
       </summary>
-      <nav aria-label="Main" className={styles.menuPanel}>
+      {/*
+        Close on any link tap, not only when the path changes: a link to the page you are on, or to
+        the same path with other query params (Jobs from /jobs?skill=react), navigates without a
+        pathname change, so the effect above never fires and the panel would stay over the page.
+      */}
+      <nav
+        aria-label="Main"
+        className={styles.menuPanel}
+        onClick={(event) => {
+          // A modified click opens a new tab and leaves this page as it is, so the menu stays.
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          if (!(event.target as Element).closest('a')) return;
+          ref.current?.removeAttribute('open');
+          // The link just tapped is now hidden; hand focus back to the menu button.
+          ref.current?.querySelector('summary')?.focus();
+        }}
+      >
         <ul role="list">
           {[...links, SAVED_LINK].map((link) => (
             <li key={link.href}>

@@ -269,3 +269,20 @@ test('reduced motion: no transitions or animations run on landing pages', async 
   expect(slow).toBe(0);
   await context.close();
 });
+
+test('mobile menu scrolls on a short screen and closes on a same-page link', async ({ page }) => {
+  // A phone in landscape: the seven links are taller than the space under the header.
+  await page.setViewportSize({ width: 667, height: 375 });
+  await page.goto('/jobs?skill=react');
+  await page.locator('[data-mobile-menu] summary').click();
+  const panel = page.locator('[data-mobile-menu] nav');
+  const box = await panel.boundingBox();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(375);
+  const last = panel.locator('a').last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  // Jobs from /jobs?skill=react keeps the pathname, which used to leave the panel open.
+  await panel.getByRole('link', { name: 'Jobs', exact: true }).click();
+  await expect(page).toHaveURL(/\/jobs$/);
+  await expect(page.locator('[data-mobile-menu]')).not.toHaveAttribute('open');
+});
