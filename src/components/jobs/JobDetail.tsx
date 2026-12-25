@@ -13,6 +13,7 @@ import { CompactJobList } from './CompactJobList';
 import { BackToResults, JobsCrumb } from './BackToResults';
 import { eligibilityView } from './eligibility';
 import {
+  listingHistory,
   absoluteDate,
   dateLabel,
   employmentLabel,
@@ -114,6 +115,7 @@ export function JobDetail({
   const { shown, hidden } = visibleTags(job.tags, 8);
   const logo = job.companyLogo || companyLogo;
   const confirmed = [lastConfirmedOpen, job.lastSeenAt].find(isValidDate);
+  const history = listingHistory(job);
   const also = (job.alsoListedOn ?? []).filter((name) => name !== job.source).map(sourceLabel);
   const lang = job.lang || undefined;
   const companyName = companyHref ? (
@@ -381,6 +383,28 @@ export function JobDetail({
                 )}
               </dd>
             </div>
+            {history && (
+              <div
+                data-first-seen={
+                  !history.redated ? '' : job.dateKind === 'updated' ? 'updated' : 'redated'
+                }
+              >
+                <dt>First seen on DevJobs</dt>
+                <dd>
+                  <time className={styles.mono} dateTime={history.firstSeen}>
+                    {absoluteDate(history.firstSeen)}
+                  </time>
+                  {history.redated && (
+                    <p className={styles.rowNote}>
+                      {/* Some sources only give a last-update date, which moves on any edit. */}
+                      {job.dateKind === 'updated'
+                        ? 'The date above is the source’s last update. The role has been listed since at least this day.'
+                        : 'The source’s date is newer. This role was listed earlier and re-dated, so it has been open longer than its date suggests.'}
+                    </p>
+                  )}
+                </dd>
+              </div>
+            )}
             {confirmed && !job.archived && (
               <div>
                 <dt>
