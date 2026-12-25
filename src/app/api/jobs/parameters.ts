@@ -122,6 +122,17 @@ export const JOBS_API_PARAMETERS: readonly ApiParameter[] = [
     example: '100000',
   },
   {
+    name: 'visa',
+    description:
+      '`1`: only listings whose own text says they sponsor visas or work permits. Listings that say nothing about visas never match.',
+    schema: { type: 'string', enum: ['1'] },
+  },
+  {
+    name: 'relocation',
+    description: '`1`: only listings whose own text offers relocation help.',
+    schema: { type: 'string', enum: ['1'] },
+  },
+  {
     name: 'sort',
     description:
       '`newest` (default), `company` (A–Z) or `salary` (structured annual USD pay first; currencies are never converted).',

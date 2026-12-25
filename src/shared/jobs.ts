@@ -1,5 +1,6 @@
 import { inRegion, regionsRelated } from './regions';
 import { resolveTech, roleLabel, techLabel } from './vocabulary';
+import type { VisaSponsorship } from './visa';
 
 /** Structured pay exactly as the source provided it. Never converted or annualised. */
 export interface SalaryDetails {
@@ -65,6 +66,10 @@ export interface JobFacts {
   alsoListedOn?: string[];
   /** UTC offsets in hours the employer accepts (from `timezoneRestrictions`), ascending. */
   timezones?: number[];
+  /** What the listing's own text says about visa sponsorship (visa.ts); absent when silent. */
+  visa?: VisaSponsorship;
+  /** The listing's own text offers relocation help (visa.ts). */
+  relocation?: true;
 }
 export interface Job extends JobSummary, JobFacts {
   description: string;
@@ -81,6 +86,11 @@ export interface Job extends JobSummary, JobFacts {
   companyUrl?: string;
   categories?: string[];
   allowSyndication?: boolean;
+  /**
+   * The listing's sentence that set `visa` (visa.ts), quoted on the job page. Detail records
+   * only: worked out at build time so the page never runs the patterns on the Worker.
+   */
+  visaQuote?: string;
 }
 /** Anything the filters, facets and statistics accept: summaries, index records, full jobs. */
 export type CatalogJob = JobSummary & JobFacts;
@@ -257,6 +267,13 @@ export interface JobFilters {
    * controls on /jobs can edit it.
    */
   minPay?: string;
+  /**
+   * `visa=1`: only listings whose own text says they sponsor visas (`visa: 'offered'`). Kept as
+   * '1' or absent, like `minPay`, so the generic facet controls on /jobs can edit it.
+   */
+  visa?: string;
+  /** `relocation=1`: only listings whose own text offers relocation help. */
+  relocation?: string;
 }
 export const DEFAULT_FILTERS: JobFilters = {
   query: '',
@@ -372,6 +389,8 @@ export function filtersFromParams(params: URLSearchParams): JobFilters {
   }
   const minPay = params.get('min_pay') ?? '';
   if ((MIN_PAY_OPTIONS as readonly string[]).includes(minPay)) filters.minPay = minPay;
+  if (params.get('visa') === '1') filters.visa = '1';
+  if (params.get('relocation') === '1') filters.relocation = '1';
   return filters;
 }
 export function filtersToParams(filters: JobFilters): URLSearchParams {
@@ -393,6 +412,8 @@ export function filtersToParams(filters: JobFilters): URLSearchParams {
     if (filters.tzOnly) params.set('tz_only', '1');
   }
   if (filters.minPay) params.set('min_pay', filters.minPay);
+  if (filters.visa) params.set('visa', '1');
+  if (filters.relocation) params.set('relocation', '1');
   if (filters.sort !== 'newest') params.set('sort', filters.sort);
   return params;
 }
@@ -505,6 +526,8 @@ export type FilterDimension =
   | 'employmentType'
   | 'source'
   | 'salary'
+  | 'visa'
+  | 'relocation'
   | 'days'
   | 'skill'
   | 'role'
@@ -533,6 +556,8 @@ export function compileFilters(
     result.employmentType = (job) => job.employmentType === filters.employmentType;
   if (filters.source) result.source = (job) => job.source === filters.source;
   if (filters.salary) result.salary = (job) => Boolean(job.salary);
+  if (filters.visa) result.visa = (job) => job.visa === 'offered';
+  if (filters.relocation) result.relocation = (job) => job.relocation === true;
   if (filters.days)
     result.days = (job) => {
       const age = now - postedTime(job);

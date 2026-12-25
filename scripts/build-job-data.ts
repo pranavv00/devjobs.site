@@ -151,6 +151,8 @@ function indexRecord(
     ...(job.regions?.length ? { regions: job.regions } : {}),
     ...(job.geo ? { geo: job.geo } : {}),
     ...(job.timezones?.length ? { timezones: job.timezones } : {}),
+    ...(job.visa ? { visa: job.visa } : {}),
+    ...(job.relocation ? { relocation: true as const } : {}),
     ...(job.quality !== undefined ? { quality: job.quality } : {}),
     // companySlug is derived from `company` when the catalog loads (saves ~160 KB).
     ...(job.salaryDetails ? { salaryDetails: job.salaryDetails } : {}),

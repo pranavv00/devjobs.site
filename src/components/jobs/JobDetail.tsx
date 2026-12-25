@@ -307,6 +307,32 @@ export function JobDetail({
                 <dd className={styles.mono}>{place.timezones.join(', ')}</dd>
               </div>
             )}
+            {/*
+              Set at build time from the listing's own words (shared/visa.ts), the same fields the
+              visa=1 and relocation=1 filters read. The quote lets people check the listing instead
+              of trusting a label. Silence shows nothing: it is never a "no".
+            */}
+            {job.visa && (
+              <div data-visa={job.visa}>
+                <dt>Visa</dt>
+                <dd>
+                  {job.visa === 'offered'
+                    ? 'The listing says it sponsors visas'
+                    : 'The listing says it can’t sponsor visas'}
+                  {job.visaQuote && (
+                    <p className={styles.rowNote}>
+                      <q>{job.visaQuote}</q>
+                    </p>
+                  )}
+                </dd>
+              </div>
+            )}
+            {job.relocation && (
+              <div data-relocation="">
+                <dt>Relocation</dt>
+                <dd>The listing offers relocation help</dd>
+              </div>
+            )}
             {!place.asWrittenRedundant && (
               <div>
                 <dt>As written</dt>
