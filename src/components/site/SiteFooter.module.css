@@ -63,6 +63,9 @@
   .inner {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+/* Shorter footer links for a mouse only; tablets keep the 44px touch target. */
+@media (min-width: 48rem) and (pointer: fine) {
   .link {
     min-height: 2rem;
   }
