@@ -22,6 +22,8 @@ import { percent } from '../src/shared/hub-format';
 import { countryCounts, jobStats, percentile, salaryStats } from '../src/shared/stats';
 import { buildCompanies, selectFeatured } from '../src/shared/curation';
 import { relatedJobs } from '../src/shared/related-jobs';
+import { closedSummary, type ClosedJob } from '../src/shared/closed-jobs';
+import { COUNTRIES } from '../src/shared/locations';
 
 const NOW = Date.parse('2026-10-21T12:00:00Z');
 let n = 0;
@@ -378,6 +380,70 @@ test('related jobs use taxonomy role and skills, skip duplicates of the same ope
     relatedJobs(self, [unrelated, duplicate, roleOnly, skillOnly, sameRoleSkills]).map((j) => j.id),
     [sameRoleSkills.id, roleOnly.id, skillOnly.id],
   );
+});
+
+test('similar roles only suggest jobs open to the same applicants', () => {
+  // Live before this change: a Philippines-only page suggested US-only roles.
+  // Distinct employers: repeated employer/title pairs are shown once.
+  let c = 0;
+  const backend = () => ({ role: 'backend', skills: ['go'], company: `Co ${++c}` });
+  const manila = job({ ...backend(), countries: ['PH'] });
+  const usOnly = job({ ...backend(), countries: ['US'] });
+  const philippines = job({ ...backend(), countries: ['PH', 'SG'] });
+  const asia = job({ ...backend(), regions: ['asia'] });
+  const anywhere = job({ ...backend(), worldwide: true });
+  const unknown = job(backend());
+  const ids = (self: CatalogJob, pool: CatalogJob[]) => relatedJobs(self, pool).map((j) => j.id);
+
+  assert.deepEqual(
+    new Set(ids(manila, [usOnly, philippines, asia, anywhere])),
+    new Set([philippines.id, asia.id, anywhere.id]),
+  );
+  // A region hire matches a country inside it, a nested region, or worldwide, never elsewhere.
+  const europe = job({ ...backend(), regions: ['europe'] });
+  const germany = job({ ...backend(), countries: ['DE'] });
+  const eu = job({ ...backend(), regions: ['eu'] });
+  assert.deepEqual(
+    new Set(ids(europe, [usOnly, germany, eu, manila])),
+    new Set([germany.id, eu.id]),
+  );
+  // A narrow region page keeps a wider region that contains it, and a page with countries and
+  // regions matches through either.
+  assert.ok(ids(eu, [europe]).includes(europe.id));
+  const mixed = job({ ...backend(), countries: ['US'], regions: ['europe'] });
+  assert.deepEqual(
+    new Set(ids(mixed, [usOnly, germany, manila])),
+    new Set([usOnly.id, germany.id]),
+  );
+  // A 40-country list from the old scraper may have been cut short (here before "US"): no judging.
+  const capped = job({ ...backend(), countries: COUNTRIES.slice(0, 40).map((c) => c.code) });
+  assert.ok(ids(usOnly, [capped]).includes(capped.id));
+  assert.ok(ids(capped, [usOnly]).includes(usOnly.id));
+  // Nothing to judge by: a worldwide or unplaced job, or an unplaced candidate, keeps the role.
+  assert.ok(ids(anywhere, [usOnly]).includes(usOnly.id));
+  assert.ok(ids(unknown, [usOnly]).includes(usOnly.id));
+  assert.ok(ids(manila, [unknown]).includes(unknown.id));
+  assert.ok(ids(manila, [anywhere]).includes(anywhere.id));
+
+  // Closed pages judge by the tombstone's location text.
+  const tombstone: ClosedJob = {
+    id: usOnly.id,
+    slug: usOnly.slug,
+    title: usOnly.title,
+    company: usOnly.company,
+    source: usOnly.source,
+    posted_at: usOnly.posted_at,
+    closedAt: '2026-12-01',
+    reason: 'aged',
+    expiresAt: '2026-12-31',
+    location: 'Philippines',
+    role: usOnly.role,
+    skills: usOnly.skills,
+    tags: [],
+  };
+  const closed = closedSummary(tombstone);
+  assert.deepEqual(closed.countries, ['PH']);
+  assert.deepEqual(new Set(ids(closed, [usOnly, philippines])), new Set([philippines.id]));
 });
 
 test('summaries carry the UI contract fields only when present', () => {
