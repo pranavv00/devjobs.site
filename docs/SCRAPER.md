@@ -31,6 +31,25 @@ Code: `agent/ats.py` (adapters), `agent/ats_boards.py` (which employers). Resear
 | Ashby      | Public GET, no key. No stated limits.                       | Built for an employer's own careers page; no terms stated. No robots.txt.                                                                                                           | Used                               |
 | Workable   | Public widget API                                           | Workable's help center tells employers that copies of their jobs on third-party sites are made without their consent and how to ask for removal. Its apply pages run bot detection. | Left out: employers did not opt in |
 
+On 2026-12-29, the [Greenhouse API robots file](https://boards-api.greenhouse.io/robots.txt)
+still excluded only `/embed/` and [Lever](https://api.lever.co/robots.txt) still allowed reads
+with a one-second delay. [Ashby's API robots file](https://api.ashbyhq.com/robots.txt) returned
+HTTP 401, so no Ashby boards were sampled or added. Feed requests do not check robots at runtime.
+
+The five Greenhouse additions brought the configured total from 55 to 60 boards. Each costs
+one additional GET per refresh before retries. The read-only sample below used the normal
+remote and developer filters followed by `merge_jobs([], incoming)` on 2026-12-29.
+Counts precede cross-source duplicate grouping and do not measure net new listings on the site.
+
+| Employer     | Board              | Received | Remote engineering | Within 30 days |
+| ------------ | ------------------ | -------: | -----------------: | -------------: |
+| Smartsheet   | `smartsheet`       |       80 |                  8 |              1 |
+| Wellhub      | `gympass`          |       67 |                  9 |              3 |
+| Maven Clinic | `mavenclinic`      |       33 |                  9 |              1 |
+| Censys       | `censys`           |       27 |                  5 |              2 |
+| ExtraHop     | `extrahopnetworks` |       26 |                  7 |              2 |
+| **Total**    |                    |  **233** |             **38** |          **9** |
+
 How they behave:
 
 - One request per employer per refresh, paced like every other source. A board that fails (404 when an employer leaves the ATS, timeout) is skipped; the other boards still count, and the source reports `partial` with the failed boards named, so the listing lifecycle closes nothing by absence that run.

@@ -12,8 +12,8 @@ answering (the employer left that ATS) shows up in the scrape report's error for
 marks the run "partial"; remove the line when that happens. Keep the list to software employers
 that hire remote engineers: every board costs one request per refresh.
 
-The list was checked against each ATS's public API on 2026-12-14: of 130 candidates, boards that
-did not exist (404) or had no remote engineering opening were left out.
+The initial list was checked on 2026-12-14. For subsequent additions, verify that the public
+API returns remote engineering jobs that also pass merge_jobs' freshness check (docs/SCRAPER.md).
 """
 
 ATS_BOARDS = {
@@ -47,6 +47,11 @@ ATS_BOARDS = {
         {"board": "fivetran", "company": "Fivetran"},
         {"board": "chainguard", "company": "Chainguard"},
         {"board": "tailscale", "company": "Tailscale"},
+        {"board": "smartsheet", "company": "Smartsheet"},
+        {"board": "gympass", "company": "Wellhub"},
+        {"board": "mavenclinic", "company": "Maven Clinic"},
+        {"board": "censys", "company": "Censys"},
+        {"board": "extrahopnetworks", "company": "ExtraHop"},
     ],
     "Lever": [
         {"board": "binance", "company": "Binance"},

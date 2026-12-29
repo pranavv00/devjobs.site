@@ -101,6 +101,24 @@ def scrape(sources, handler=fixture, boards=BOARDS):
 
 
 class GreenhouseTests(unittest.TestCase):
+    def test_multiple_boards_keep_employer_names_and_remote_regions(self):
+        regions = {"smartsheet": "-REMOTE, USA-", "gympass": "Brazil (Remote)"}
+        boards = [entry for entry in ATS_BOARDS["Greenhouse"] if entry["board"] in regions]
+
+        def handler(request):
+            board = request.url.path.split("/")[-2]
+            posting = {**GREENHOUSE["jobs"][0], "id": 201 if board == "gympass" else 202,
+                       "absolute_url": f"https://job-boards.greenhouse.io/{board}/jobs/1",
+                       "location": {"name": regions[board]}}
+            return httpx.Response(200, json={"jobs": [posting]})
+
+        jobs, report = scrape(["Greenhouse"], handler, {"Greenhouse": boards})
+        self.assertEqual(report["Greenhouse"]["requests"], 2)
+        kept = merge_jobs([], jobs, now=NOW)
+        self.assertCountEqual([(job["company"], job["location"]) for job in kept],
+                              [("Smartsheet", "-REMOTE, USA-"), ("Wellhub", "Brazil (Remote)")])
+        self.assertTrue(all(job["allow_syndication"] is False for job in kept))
+
     def test_remote_developer_jobs_with_employer_fields(self):
         requests = []
 
