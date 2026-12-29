@@ -16,4 +16,10 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - run: node scripts/check-freshness.mjs
+      - name: Check catalog and deployed release
+        run: |
+          # Allow a new push time to build. Manual runs on feature branches only check health.
+          if [[ "$GITHUB_REF" == refs/heads/main && $(( $(date +%s) - $(git log -1 --format=%ct) )) -ge 3600 ]]; then
+            export EXPECTED_COMMIT="$GITHUB_SHA"
+          fi
+          node scripts/check-freshness.mjs

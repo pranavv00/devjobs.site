@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkFreshness } from '../scripts/check-freshness.mjs';
+import { checkFreshness, checkRelease, checkJobsPage } from '../scripts/check-freshness.mjs';
 import { GET } from '../src/app/api/alerts/route';
 import { getActiveJobs } from '../src/shared/catalog';
 import { feedJobs } from '../src/shared/seo';
@@ -17,6 +17,20 @@ test('a fresh build cannot hide stale or invalid job data', () => {
   assert.throws(() => checkFreshness({ ...status, activeJobs: 0 }, now));
   for (const snapshotAt of [null, 'bad', '2026-12-15T12:00:00Z'])
     assert.throws(() => checkFreshness({ ...status, snapshotAt }, now));
+});
+
+test('fresh data does not prove the intended release or detail assets are live', () => {
+  const sha = 'a'.repeat(40);
+  checkRelease({ commit: sha }, sha);
+  for (const commit of [undefined, null, 'b'.repeat(40)]) {
+    assert.throws(() => checkRelease({ commit }, sha), /Expected deployment/);
+  }
+  assert.throws(() => checkRelease({ commit: 'abc' }, 'abc'), /full Git/);
+  const listing = { slug: 'one', excerpt: ' ' };
+  for (const jobs of [[], null, [listing], [{ slug: 'two' }]]) {
+    assert.throws(() => checkJobsPage({ total: 2, jobs }));
+  }
+  checkJobsPage({ total: 2, jobs: [listing, { slug: 'two', excerpt: 'Description' }] });
 });
 
 test('alerts return the latest eligible matches, independent of sort and page', async () => {
