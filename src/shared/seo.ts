@@ -1,6 +1,6 @@
 import { generateJobSlug, hasOutlierAnnualUsd, type Job, type JobSummary } from './jobs';
 import { closesAt } from './closed-jobs';
-import { isIndexableJob } from './indexability';
+import { isIndexableJob, isIndexableJobPage } from './indexability';
 import { countryByCode } from './locations';
 import { canSyndicate } from './sources';
 
@@ -300,20 +300,22 @@ export function jobPageDescription(
 }
 
 export function collectionSchema(name: string, path: string, jobs: JobSummary[]) {
+  const items = jobs
+    .filter(isIndexableJobPage)
+    .slice(0, 12)
+    .map((job, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: `${job.title} at ${job.company}`,
+      url: absoluteUrl(`/jobs/${job.slug}`),
+    }));
   return {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
     name,
     url: absoluteUrl(path),
-    mainEntity: {
-      '@type': 'ItemList',
-      itemListElement: jobs.slice(0, 12).map((job, i) => ({
-        '@type': 'ListItem',
-        position: i + 1,
-        name: `${job.title} at ${job.company}`,
-        url: absoluteUrl(`/jobs/${job.slug}`),
-      })),
-    },
+    isPartOf: { '@id': siteSchema['@id'] },
+    ...(items.length ? { mainEntity: { '@type': 'ItemList', itemListElement: items } } : {}),
   };
 }
 export const RSS_ITEM_LIMIT = 100;
