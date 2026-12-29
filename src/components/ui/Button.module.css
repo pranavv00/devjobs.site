@@ -94,8 +94,8 @@
   background: var(--color-accent);
 }
 
-/* Small buttons still meet the 44px target on touch-sized screens. */
-@media (max-width: 47.99rem) {
+/* Small buttons still meet the 44px target on phones, and on wider touch screens like an iPad. */
+@media (max-width: 47.99rem), (pointer: coarse) {
   .sm {
     --button-height: var(--tap);
   }

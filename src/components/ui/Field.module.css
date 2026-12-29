@@ -102,6 +102,18 @@
   min-height: 2.5rem;
   font-size: var(--text-sm);
 }
+/*
+ * Touch screens: iOS Safari zooms the whole page when a focused control's text is under 16px, and
+ * leaves it zoomed after the picker closes. So form text is 16px wherever a finger is used, and
+ * the compact inline select gets the full 44px target. Mouse users keep the compact 14px style.
+ * `any-pointer` (not `pointer`) so an iPad with a trackpad attached still counts as touch.
+ */
+@media (any-pointer: coarse) {
+  .selectInline {
+    min-height: var(--tap);
+    font-size: var(--text-md);
+  }
+}
 
 /* Checkbox and radio: native inputs, accent-coloured, at a comfortable size. */
 .choice {
@@ -123,7 +135,8 @@
 .choice input:focus-visible {
   outline-offset: 2px;
 }
-@media (min-width: 64rem) {
+/* Wide screens tighten rows for a mouse only: a landscape iPad is 64rem wide but still touch. */
+@media (min-width: 64rem) and (pointer: fine) {
   .choice {
     min-height: 2.25rem;
   }

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { displayLocation, type JobSummary } from '@/shared/jobs';
+import { LinkPending } from '@/components/ui/LinkPending';
 import { CompanyLogo } from './CompanyLogo';
 import { compactSalary } from './format';
 import styles from './CompactJobList.module.css';
@@ -25,6 +26,7 @@ export function CompactJobList({ jobs, label }: { jobs: JobSummary[]; label?: st
                 lang={job.lang || undefined}
               >
                 {job.title}
+                <LinkPending />
               </Link>
               <p className={styles.meta}>
                 <span className={styles.company}>{job.company}</span>

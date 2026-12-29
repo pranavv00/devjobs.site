@@ -359,6 +359,77 @@ test('mobile RSS alerts follow applied filters and work without clipboard access
   await expect(page.getByText('Get job alerts via RSS')).toHaveCount(0);
 });
 
+test('touch screens: 16px form text (no iOS zoom) and 44px filter rows on a landscape iPad', async ({
+  browser,
+}) => {
+  // Field, FilterGroup and JobsDirectory CSS: iOS Safari zooms into controls with text under
+  // 16px, and wide layouts used to shrink rows to 34–36px even on touch.
+  const measure = async (page: Page) => {
+    await page.goto('/jobs');
+    const sort = page.locator('select[name="sort"]');
+    const option = page.locator('[data-filter-group="days"] label').first();
+    const region = page.locator('#job-region');
+    return {
+      coarse: await page.evaluate(() => matchMedia('(any-pointer: coarse)').matches),
+      sortFont: await sort.evaluate((el) => getComputedStyle(el).fontSize),
+      sortHeight: (await sort.boundingBox())!.height,
+      regionFont: await region.evaluate((el) => getComputedStyle(el).fontSize),
+      optionHeight: (await option.boundingBox())!.height,
+    };
+  };
+  const ipad = await browser.newContext({
+    viewport: { width: 1024, height: 768 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const touch = await measure(await ipad.newPage());
+  expect(touch.coarse, 'touch emulation must report a coarse pointer').toBe(true);
+  expect(touch.sortFont).toBe('16px');
+  expect(touch.sortHeight).toBeGreaterThanOrEqual(44);
+  expect(touch.regionFont).toBe('16px');
+  expect(touch.optionHeight).toBeGreaterThanOrEqual(44);
+  await ipad.close();
+
+  // A mouse keeps the compact desktop style.
+  const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const mouse = await measure(await desktop.newPage());
+  expect(mouse.coarse).toBe(false);
+  expect(mouse.sortFont).toBe('14px');
+  expect(mouse.regionFont).toBe('14px');
+  expect(mouse.optionHeight).toBeLessThan(44);
+  await desktop.close();
+});
+
+test('opening a job shows a progress bar on the clicked row until the page arrives', async ({
+  page,
+}) => {
+  // LinkPending.tsx: job links skip prefetching, so the click itself must show that it registered.
+  await page.goto('/jobs');
+  const row = page.locator('[data-job-row]').first();
+  const href = await row.locator('h3 a').getAttribute('href');
+  // A click before hydration is a plain page load with no client navigation to watch, so wait
+  // until React has attached to the link (it adds `__reactProps$…` keys to hydrated elements).
+  await page.waitForFunction(
+    (link) => Object.keys(link!).some((key) => key.startsWith('__reactProps')),
+    await row.locator('h3 a').elementHandle(),
+  );
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  // Hold the client navigation's data request (Next sends an `rsc` header) for that job.
+  await page.route(`**${href}*`, async (route) => {
+    if (route.request().headers()['rsc']) await held;
+    await route.continue();
+  });
+  const bar = row.locator('[data-link-pending]');
+  await expect(bar).toHaveCount(0);
+  await row.locator('h3 a').click();
+  await expect(bar).toHaveCount(1);
+  await expect(bar).toHaveCSS('opacity', '1');
+  release();
+  await expect(page).toHaveURL(new RegExp(`${href}$`));
+  await expect(page.locator('h1')).toBeVisible();
+});
+
 test('directory: text typed while a filter loads is kept, and the sheet says it is updating', async ({
   page,
 }) => {

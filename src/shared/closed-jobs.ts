@@ -71,6 +71,25 @@ export function isLiveTombstone(job: Pick<ClosedJob, 'expiresAt'>, now = Date.no
   return Number.isFinite(expires) && expires > now;
 }
 
+/**
+ * The instant an open listing closes on its own: the source's expiry date or the age limit,
+ * whichever comes first. undefined when neither date is usable.
+ *
+ * This is the same instant `closureOf` reports as `closedAt` for a listing with a valid
+ * `posted_at`, and the one the catalog's open/closed rule (data.ts isClosed, catalog.ts
+ * isArchived) switches at. The JobPosting `validThrough` (seo.ts#jobSchema) uses it so Google
+ * drops the job when the listing closes. Keep them in step if the closing rule changes
+ * (tests/seo.test.ts checks they agree).
+ */
+export function closesAt(
+  job: Pick<JobSummary, 'posted_at'> & { validThrough?: string },
+): number | undefined {
+  const aged = Date.parse(job.posted_at) + MAX_JOB_AGE_DAYS * DAY;
+  const expires = job.validThrough ? Date.parse(job.validThrough) : NaN;
+  const times = [aged, expires].filter(Number.isFinite);
+  return times.length ? Math.min(...times) : undefined;
+}
+
 /** When and why a listing closed by age or expiry, for listings the scraper has not closed yet. */
 export function closureOf(
   job: Pick<JobSummary, 'posted_at'> & { validThrough?: string },

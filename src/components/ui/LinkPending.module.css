@@ -1,0 +1,35 @@
+/* See LinkPending.tsx. Runs along the bottom edge of the clicked row, so it reads as that row
+   loading. JobRow's row bleeds past the list by --row-pad-x on each side; the inset keeps the bar
+   to the width of the list's rules. */
+.bar {
+  position: absolute;
+  right: var(--row-pad-x, 0);
+  bottom: -1px;
+  left: var(--row-pad-x, 0);
+  height: 2px;
+  background: var(--color-accent);
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: left;
+  pointer-events: none;
+}
+/* Fills to 90% and holds: the page arriving replaces the row, so it never needs to finish. With
+   reduced motion the global rule shortens the animation, so the bar appears at 90% at once. */
+.bar[data-link-pending] {
+  animation: grow 2.4s var(--ease-out) 120ms forwards;
+}
+@keyframes grow {
+  from {
+    opacity: 1;
+    transform: scaleX(0.08);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(0.9);
+  }
+}
+@media (forced-colors: active) {
+  .bar {
+    background: Highlight;
+  }
+}
