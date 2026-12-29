@@ -70,10 +70,19 @@ def stamp_of(record):
     return closed.strftime("%Y-%m-%dT%H"), closed.strftime("%Y"), closed.strftime("%m")
 
 
-def archived_ids(root):
+def _verified_pending_ids(root, pending):
+    """Verify only batches whose index could cause a pending record to be discarded."""
     ids = set()
     for path in (Path(root) / "archive").glob("*/*/*.ids"):
-        ids.update(line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+        matches = pending.intersection(line.strip() for line in path.read_text(encoding="utf-8").splitlines())
+        if not matches:
+            continue
+        # Read through EOF so gzip checks the trailer even if the first line matches.
+        data_path = path.with_suffix(".jsonl.gz")
+        actual = {record["archive_id"] for record in _read_batch(data_path)}
+        if not matches <= actual:
+            raise ValueError(f"{path} claims pending records missing from {data_path}")
+        ids.update(matches)
     return ids
 
 
@@ -90,7 +99,8 @@ def _write_once(path, data):
 def publish(root, records):
     """Write records not yet archived into new files. Returns {"written", "skipped", "files"}."""
     root = Path(root)
-    known = archived_ids(root)
+    records = list(records)
+    known = _verified_pending_ids(root, {record["archive_id"] for record in records})
     batches = defaultdict(list)
     skipped = 0
     for record in records:
@@ -127,11 +137,18 @@ def publish(root, records):
 # carry stay in the outbox for the next run.
 def settle(root, state_dir=lifecycle.STATE_DIR):
     """Remove outbox records that the archive now holds. Returns (removed, remaining)."""
-    known = archived_ids(root)
     outbox = lifecycle.read_outbox(state_dir)
+    known = _verified_pending_ids(root, {record["archive_id"] for record in outbox})
     remaining = [record for record in outbox if record["archive_id"] not in known]
     lifecycle.write_outbox(remaining, state_dir)
     return len(outbox) - len(remaining), len(remaining)
+
+
+def _read_batch(path):
+    with gzip.open(path, "rt", encoding="utf-8") as file:
+        for line in file:
+            if line.strip():
+                yield json.loads(line)
 
 
 def read(root, since=None, until=None):
@@ -144,10 +161,7 @@ def read(root, since=None, until=None):
             continue
         if until and stamp >= until:
             continue
-        with gzip.open(path, "rt", encoding="utf-8") as file:
-            for line in file:
-                if line.strip():
-                    yield json.loads(line)
+        yield from _read_batch(path)
 
 
 def main(argv=None):

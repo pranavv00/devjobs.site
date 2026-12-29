@@ -450,6 +450,38 @@ class ArchiveTests(unittest.TestCase):
             with gzip.open(root / name, "rt") as file:
                 self.assertEqual(len(file.readlines()), 3)
 
+    def test_bad_archive_batch_cannot_acknowledge_pending_records(self):
+        records = run([job(n, days_old=31) for n in range(2)])["archive"]
+        for damage in ("missing", "truncated", "wrong_id"):
+            with self.subTest(damage=damage), tempfile.TemporaryDirectory() as directory:
+                root, state = Path(directory) / "branch", Path(directory) / "state"
+                lifecycle.write_outbox(records, state)
+                outbox = state / lifecycle.OUTBOX_FILE_NAME
+                original = outbox.read_bytes()
+                [name] = archive.publish(root, records[:1])["files"]
+                path = root / name
+                if damage == "missing":
+                    path.unlink()
+                elif damage == "truncated":
+                    path.write_bytes(path.read_bytes()[:-4])  # intact JSON, incomplete gzip trailer
+                else:
+                    path.write_bytes(gzip.compress(json.dumps(records[1]).encode()))
+                with self.assertRaises((OSError, EOFError, ValueError)):
+                    archive.publish(root, records)
+                with self.assertRaises((OSError, EOFError, ValueError)):
+                    archive.settle(root, state)
+                self.assertEqual(outbox.read_bytes(), original)
+
+    def test_unrelated_batches_are_not_decompressed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root, state = Path(directory) / "branch", Path(directory) / "state"
+            records = run([job(n, days_old=31) for n in range(2)])["archive"]
+            [name] = archive.publish(root, records[:1])["files"]
+            (root / name).unlink()
+            lifecycle.write_outbox(records[1:], state)
+            self.assertEqual(archive.publish(root, records[1:])["written"], 1)
+            self.assertEqual(archive.settle(root, state), (1, 0))
+
     def test_settle_drops_only_archived_records(self):
         with tempfile.TemporaryDirectory() as directory:
             root, state = Path(directory) / "branch", Path(directory) / "state"
