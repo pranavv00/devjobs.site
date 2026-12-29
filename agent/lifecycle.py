@@ -133,7 +133,16 @@ def load_closed(path=CLOSED_FILE):
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or data.get("format") != CLOSED_FORMAT or not isinstance(data.get("jobs"), list):
         raise ValueError(f"{path} is not a {CLOSED_FORMAT} file")
-    return [job for job in data["jobs"] if isinstance(job, dict)]
+    jobs = data["jobs"]
+    if data.get("version") != 1 or data.get("count") != len(jobs):
+        raise ValueError(f"{path}: unsupported version or inconsistent closed listing count")
+    for row, job in enumerate(jobs, 1):
+        if not valid_job(job) or job.get("reason") not in REASONS:
+            raise ValueError(f"{path}: invalid closed listing at row {row}")
+        closed, expires = _date(job.get("closed_at")), _date(job.get("expires_at"))
+        if not closed or not expires or expires <= closed:
+            raise ValueError(f"{path}: invalid closure dates at row {row}")
+    return jobs
 
 
 def save_closed(tombstones, now, path=CLOSED_FILE):

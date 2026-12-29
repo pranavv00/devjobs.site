@@ -30,6 +30,10 @@ def load_existing_jobs():
         jobs = json.load(file)
     if not isinstance(jobs, list):
         raise ValueError("The existing snapshot must contain a JSON array")
+    # Bad incoming feed rows may be skipped, but skipping a persisted row loses its history.
+    for row, job in enumerate(jobs, 1):
+        if not valid_job(job):
+            raise ValueError(f"{JOBS_FILE}: invalid stored listing at row {row}")
     return jobs
 
 
@@ -144,6 +148,7 @@ def process_all_jobs(test_mode=False, sources=None, max_pages=DEFAULT_MAX_PAGES,
     closed_file = Path(closed_file) if closed_file else lifecycle.CLOSED_FILE
     state_dir = Path(state_dir) if state_dir else lifecycle.STATE_DIR
     existing = load_existing_jobs()
+    tombstones = lifecycle.load_closed(closed_file)
     source_report = {}
     incoming = [] if offline else scrape_all_jobs(sources=sources, max_pages=max_pages, report=source_report, now=now)
     merged = merge_jobs(existing, incoming, now=now)
@@ -186,7 +191,7 @@ def process_all_jobs(test_mode=False, sources=None, max_pages=DEFAULT_MAX_PAGES,
     settings = lifecycle.Settings(disabled_sources=tuple(disabled_checks) + tuple(
         name for name in SOURCE_LIFECYCLE if sources is not None and name not in selected))
     result = lifecycle.run_lifecycle(existing, merged, incoming, source_report, now, checker=checker,
-                                     tombstones=lifecycle.load_closed(closed_file), settings=settings)
+                                     tombstones=tombstones, settings=settings)
     outbox = lifecycle.read_outbox(state_dir)
     known = {record["archive_id"] for record in outbox}
     outbox += [record for record in result["archive"] if record["archive_id"] not in known]
