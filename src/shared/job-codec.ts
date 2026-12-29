@@ -70,6 +70,8 @@ const INDEX_KEYS = new Set([
   'allowSyndication',
   'validThrough',
   'timezones',
+  'visa',
+  'relocation',
   'detail',
 ]);
 /** Accepted on input but intentionally not encoded (see module comment). */
@@ -211,6 +213,9 @@ function encode(
       if (!Number.isFinite(offset))
         throw new Error(`job-codec: bad offset ${offset} (${job.slug})`);
     push('tz', dict.timezones.ref(job.timezones?.length ? job.timezones.join(',') : undefined));
+    // 0 = the listing says nothing, 1 = offers sponsorship, 2 = says it can't sponsor.
+    push('visa', job.visa === 'offered' ? 1 : job.visa === 'not-offered' ? 2 : 0);
+    push('relocation', job.relocation ? 1 : 0);
   });
   return {
     format: JOB_CODEC_FORMAT,
@@ -334,6 +339,9 @@ function decode(data: EncodedJobs): Encodable[] {
       // Absent in an index built before the column existed.
       const zones = c.tz ? lookup('timezones', c.tz[i]) : undefined;
       if (zones) job.timezones = zones.split(',').map(Number);
+      // Absent (undefined column) in an index built before these columns existed.
+      if (c.visa?.[i]) job.visa = c.visa[i] === 1 ? 'offered' : 'not-offered';
+      if (c.relocation?.[i]) job.relocation = true;
       job.detail = i;
     }
     jobs[i] = job;

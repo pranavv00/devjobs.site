@@ -219,6 +219,22 @@ export default async function JobsPage({ searchParams }: Props) {
       note: 'Only pay the listing states. Nothing is estimated.',
     },
     {
+      // visa=1 / relocation=1: read from each listing's own words at build time (shared/visa.ts).
+      name: 'visa',
+      field: 'visa',
+      legend: 'Visa sponsorship',
+      type: 'checkbox',
+      options: [{ value: '1', label: 'Says it sponsors visas', count: counts.visa }],
+      note: 'Only listings that say so in their own text. Most listings don’t mention visas at all, and the job page quotes what each one says.',
+    },
+    {
+      name: 'relocation',
+      field: 'relocation',
+      legend: 'Relocation',
+      type: 'checkbox',
+      options: [{ value: '1', label: 'Offers relocation help', count: counts.relocation }],
+    },
+    {
       // Radio group like the others; counts come from facetCounts (MIN_PAY_OPTIONS).
       name: 'min_pay',
       field: 'minPay',
@@ -302,6 +318,12 @@ export default async function JobsPage({ searchParams }: Props) {
       without: { experience: '' },
     },
     filters.salary && { label: 'Pay', value: 'Salary listed', without: { salary: false } },
+    filters.visa && { label: 'Visa', value: 'Sponsors visas', without: { visa: undefined } },
+    filters.relocation && {
+      label: 'Relocation',
+      value: 'Relocation help',
+      without: { relocation: undefined },
+    },
     filters.minPay && {
       label: 'Minimum pay',
       value: `${minPayLabel(filters.minPay)} USD a year`,
