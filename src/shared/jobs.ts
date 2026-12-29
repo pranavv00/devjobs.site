@@ -1,4 +1,4 @@
-import { inRegion, regionsRelated } from './regions';
+import { COUNTRY_CODES, inRegion, isRegionSlug, regionsRelated } from './regions';
 import { resolveTech, roleLabel, techLabel } from './vocabulary';
 
 /** Structured pay exactly as the source provided it. Never converted or annualised. */
@@ -361,8 +361,11 @@ export function filtersFromParams(params: URLSearchParams): JobFilters {
   // New facets are added only when present so pre-existing filter objects round-trip unchanged.
   if (slug('skill')) filters.skill = slug('skill');
   if (slug('role')) filters.role = slug('role');
-  if (/^[A-Z]{2}$/.test(country)) filters.country = country;
-  if (slug('region')) filters.region = slug('region');
+  // Only places the site knows. A well-formed but unknown value (`region=foo`, `country=ZZ`) used
+  // to be applied: /jobs then read "jobs you can apply to from foo" (only worldwide jobs matched),
+  // the sidebar had no option for it, and the next filter change silently dropped it.
+  if (COUNTRY_CODES.has(country)) filters.country = country;
+  if (isRegionSlug(slug('region'))) filters.region = slug('region');
   if (params.get('strict') === '1' && (filters.country || filters.region)) filters.strict = true;
   // Only real-world offsets, so the select always has the chosen value as an option.
   const tz = parseOffset(params.get('tz'));
