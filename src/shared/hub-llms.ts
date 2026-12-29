@@ -1,28 +1,57 @@
 /** /llms.txt: what the site is, dated key facts, the important URLs and the honesty policy. */
 import { absoluteUrl } from './seo';
-import { JOB_SOURCES } from './sources';
-import { count, longDate, percent, usd } from './hub-format';
+import { PAY_MIN_SAMPLE } from './hub-config';
+import { count, longDate, percent, shareOf, usd } from './hub-format';
 import { pageNames } from './hub-copy';
-import { marketStats } from './hub-insights';
+import { marketStats, sourceRows } from './hub-insights';
 import { feedPath, hubRegistry } from './hub-registry';
 
-export function llmsTxt(): string {
+function marketFacts(): string[] {
   const registry = hubRegistry();
   const stats = marketStats();
   const pay = stats.salary.annualUsd;
   const date = longDate(registry.snapshotAt);
+  return [
+    `- ${count(stats.count)} live remote developer listings from ${count(registry.companies.length)} companies across ${sourceRows().length} sources on ${date}.`,
+    `- ${count(stats.salary.disclosed.n)} listings (${percent(stats.salary.disclosed.share)}) state their pay${pay ? `; median annual range midpoint ${usd(pay.median)} in US dollars (${count(pay.n)} postings)` : ''}.`,
+    `- ${count(stats.worldwide)} listings (${percent(shareOf(stats.worldwide, stats.count))}) say they are open worldwide; they are never counted towards any country.`,
+    `- ${count(stats.new7d)} listings were posted or updated in the last 7 days.`,
+  ];
+}
+
+export function insightsMarkdown(): string {
+  const { snapshotAt } = hubRegistry();
+  return [
+    '# Remote developer job market',
+    '',
+    `Source: [DevJobs remote developer job index, ${longDate(snapshotAt)}](${absoluteUrl('/insights')}). Snapshot: ${snapshotAt}.`,
+    '',
+    ...marketFacts(),
+    '',
+    '## How DevJobs counts listings',
+    '',
+    'These figures cover live software engineering, data and infrastructure listings in the index. Cross-board duplicates count once. A source update can supply the date when the publication date is unknown.',
+    '',
+    `Pay disclosure includes any salary text or structured pay. The median uses the midpoint of each structured annual USD range with both bounds and requires at least ${PAY_MIN_SAMPLE} postings. No currency conversions or annualisation. Annual amounts below $10,000 or above $1,000,000 are excluded.`,
+    '',
+    'Remote roles may have location restrictions. Check eligibility and availability at the original posting before applying.',
+    '',
+    `[Sources and freshness](${absoluteUrl('/insights#sources')}) · [Methodology](${absoluteUrl('/insights#method')})`,
+    '',
+  ].join('\n');
+}
+
+export function llmsTxt(): string {
+  const registry = hubRegistry();
   const top = registry.landings.filter((page) => page.indexable).slice(0, 8);
   const lines = [
     '# DevJobs',
     '',
-    `> The honest remote developer job index: live remote software engineering, data and infrastructure jobs from ${JOB_SOURCES.length} public job boards, refreshed twice a day. Every listing links to its source; nothing requires an account.`,
+    `> DevJobs indexes remote software engineering, data and infrastructure jobs. Refreshes are scheduled twice daily. Every listing links to its source; nothing requires an account.`,
     '',
     `## Key facts (snapshot ${registry.snapshotAt})`,
     '',
-    `- ${count(stats.count)} live remote developer listings from ${count(registry.companies.length)} companies on ${date}.`,
-    `- ${percent(stats.salary.disclosed.share)} state their pay${pay ? `; median annual range midpoint ${usd(pay.median)} in US dollars (${count(pay.n)} postings)` : ''}.`,
-    `- ${count(stats.worldwide)} listings (${percent(stats.worldwide / stats.count)}) say they are open worldwide; they are never counted towards any country.`,
-    `- ${count(stats.new7d)} listings were posted or updated in the last 7 days.`,
+    ...marketFacts(),
     '',
     '## Main pages',
     '',
@@ -31,14 +60,18 @@ export function llmsTxt(): string {
       (page) => `- [${pageNames(page).h1}](${absoluteUrl(page.path)}): ${count(page.count)} open`,
     ),
     `- [Companies hiring](${absoluteUrl('/companies')}): ${count(registry.companies.length)} companies with live developer listings`,
-    `- [Salaries](${absoluteUrl('/salaries')}): medians by skill and role, with sample sizes`,
+    ...(registry.salaries.length
+      ? [`- [Salaries](${absoluteUrl('/salaries')}): medians by skill and role, with sample sizes`]
+      : []),
     `- [Insights](${absoluteUrl('/insights')}): the market in numbers, with methodology (citable)`,
     `- [Search all jobs](${absoluteUrl('/jobs')}): full directory with filters`,
     '',
     '## Machine-readable',
     '',
+    `- [Market snapshot in Markdown](${absoluteUrl('/insights.md')}): dated figures, definitions and citation link`,
     `- [RSS feed](${absoluteUrl('/feed.xml')}): newest jobs; per-page feeds such as ${absoluteUrl(top[0] ? feedPath(top[0]) : '/feed.xml')}`,
-    `- [JSON API](${absoluteUrl('/api/jobs')}): listings as JSON; described at ${absoluteUrl('/api/openapi.json')}`,
+    `- [JSON API](${absoluteUrl('/api/jobs')}): redistributable listings for applications and user requests`,
+    `- [OpenAPI specification](${absoluteUrl('/api/openapi.json')}): parameters and response fields`,
     `- [Sitemap index](${absoluteUrl('/sitemap.xml')})`,
     '',
     '## Policy',

@@ -412,7 +412,7 @@ export function robotsTxt(): string {
     '# showing results; ai-input = using pages as input to answer a question; ai-train =',
     '# training or fine-tuning AI models. "yes" grants the use.',
     '#',
-    '# Programs and AI assistants: the job API is described at /api/openapi.json.',
+    '# See /llms.txt for dated market facts and /api/openapi.json for the job API.',
     '',
     groups.join('\n\n'),
     '',

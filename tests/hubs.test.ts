@@ -35,6 +35,7 @@ import {
 } from '../src/shared/hubs';
 import { feedItems, feedPages, feedXml, findFeedPage } from '../src/shared/hub-feed';
 import { sitemapIndexXml, sitemapXml, sitemaps } from '../src/shared/hub-sitemap';
+import { GET as markdownRoute } from '../src/app/insights.md/route';
 import { llmsTxt } from '../src/shared/hub-llms';
 
 // ------------------------------------------------------------------------------------------
@@ -413,6 +414,24 @@ test('llms.txt is short, dated and computed', () => {
   assert.ok(text.includes(registry.snapshotAt));
   assert.ok(text.includes('/api/openapi.json'));
   assert.ok(text.includes(registry.jobs.length.toLocaleString('en-US')));
+});
+
+test('Markdown shares the dated llms facts and points citations to the HTML market page', async () => {
+  const response = markdownRoute();
+  assert.equal(response.headers.get('Content-Type'), 'text/markdown; charset=utf-8');
+  assert.equal(response.headers.get('Link'), `<${SITE_URL}/insights>; rel="canonical"`);
+  const text = await response.text();
+  const directory = llmsTxt();
+  assert.ok(directory.includes(absoluteUrl('/insights.md')));
+  assert.ok(text.includes(registry.snapshotAt));
+  assert.ok(text.includes(absoluteUrl('/insights#method')));
+  const facts = directory
+    .split('## Main pages')[0]
+    .split('\n')
+    .filter((line) => line.startsWith('- '));
+  assert.equal(facts.length, 4);
+  for (const fact of facts) assert.ok(text.includes(fact), fact);
+  assert.doesNotMatch(text, /NaN|undefined/);
 });
 
 test('copy never states a pay figure below the minimum sample', () => {

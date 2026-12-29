@@ -364,13 +364,26 @@ test('robots check: names the sitemap, never blocks sitemap URLs, parses', () =>
     sitemapUrls: [`${SITE}/`, `${SITE}/jobs/a-1`],
   };
   assert.deepEqual(checkRobotsTxt(good, options), []);
+  const blocked = checkRobotsTxt(
+    `${good}\nUser-agent: OAI-SearchBot\nDisallow: /jobs/\nDisallow: /insights.md`,
+    options,
+  );
+  assert.equal(errors(blocked, 'robots.blocks-sitemap').length, 1);
+  assert.match(
+    errors(blocked, 'robots.blocks-discovery')[0].message,
+    /OAI-SearchBot.*insights\.md/,
+  );
+
   assert.equal(
     errors(checkRobotsTxt(good.replace(/Sitemap.*/, ''), options), 'robots.sitemap').length,
     1,
   );
   assert.equal(
     errors(
-      checkRobotsTxt(good.replace('Disallow: /jobs?', 'Disallow: /jobs'), options),
+      checkRobotsTxt(good.replace('Disallow: /jobs?', 'Disallow: /jobs'), {
+        ...options,
+        agents: ['Googlebot', 'Bingbot', '*'],
+      }),
       'robots.blocks-sitemap',
     ).length,
     3,
@@ -686,6 +699,23 @@ test('declared noindex pages remain reachable and must retain the directive', as
     routes.set('/saved', { body: page({ path: '/saved' }) });
     const broken = await runAudit(options, catalog);
     assert.ok(errors(broken.findings, 'noindex.indexable').some((f) => f.url === `${SITE}/saved`));
+  } finally {
+    server.close();
+  }
+});
+
+test('audit detects HTML fallbacks for assistant documents even with status 200', async () => {
+  const routes = fixtureSite();
+  routes.set('/llms.txt', { type: 'text/plain', body: '# DevJobs\n[Market](/insights.md)' });
+  routes.set('/insights.md', { type: 'text/html', body: '<html>fallback</html>' });
+  const { server, base } = await serve(routes);
+  try {
+    const audit = () => runAudit(auditOptions(base), fixtureCatalog);
+    assert.equal(errors((await audit()).findings, 'llms.markdown').length, 1);
+    routes.set('/insights.md', { type: 'text/markdown; charset=utf-8', body: '# Market' });
+    assert.deepEqual(errors((await audit()).findings), []);
+    routes.set('/llms.txt', { type: 'text/html', body: '<html>fallback</html>' });
+    assert.equal(errors((await audit()).findings, 'llms.format').length, 1);
   } finally {
     server.close();
   }

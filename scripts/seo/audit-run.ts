@@ -615,12 +615,27 @@ export async function runAudit(
 
   // 5. Machine files.
   if (robots)
-    add(...checkRobotsTxt(robotsPage.body, { sitemapUrl, sitemapUrls: entries.map((e) => e.loc) }));
+    add(
+      ...checkRobotsTxt(robotsPage.body, {
+        sitemapUrl,
+        sitemapUrls: [
+          ...files.filter((file) => file.url !== sitemapUrl).map((file) => file.url),
+          ...entries.map((e) => e.loc),
+        ],
+      }),
+    );
   const llms = await get(`${CANONICAL_ORIGIN}/llms.txt`);
   if (llms.status === 200) {
     const links = llmsTxtLinks(llms.body, CANONICAL_ORIGIN).filter((link) =>
       internalUrl(link, CANONICAL_ORIGIN, base),
     );
+    if (!/^text\/plain\b/i.test(llms.contentType ?? '') || !links.length)
+      add({
+        level: 'error',
+        check: 'llms.format',
+        message: 'Expected plain text with internal links',
+        url: llms.url,
+      });
     await pool(links, options.concurrency, async (link) => {
       const target = internalUrl(link, CANONICAL_ORIGIN, base)!;
       const page = await get(target);
@@ -638,9 +653,23 @@ export async function runAudit(
           message: `llms.txt links to a redirect (${page.location})`,
           url: target,
         });
+      else if (
+        target.endsWith('.md') &&
+        (!/^text\/markdown\b/i.test(page.contentType ?? '') || !page.body.trim())
+      )
+        add({
+          level: 'error',
+          check: 'llms.markdown',
+          message: 'Expected a non-empty Markdown document',
+          url: target,
+        });
     });
   } else
-    add({ level: 'info', check: 'llms.absent', message: `/llms.txt not present (${llms.status})` });
+    add({
+      level: llms.status === 404 ? 'info' : 'error',
+      check: 'llms.absent',
+      message: `/llms.txt not present (${llms.status})`,
+    });
   const feedUrls = new Set([`${CANONICAL_ORIGIN}/feed.xml`]);
   const homeFacts = factsOf(await get(home));
   if (homeFacts) {
