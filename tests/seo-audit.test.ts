@@ -608,6 +608,10 @@ function fixtureSite(): Map<string, Route> {
       '/matches/jobs.json',
       { type: 'application/json', body: '{}', headers: { 'X-Robots-Tag': 'noindex' } },
     ],
+    [
+      '/saved/open-jobs.json',
+      { type: 'application/json', body: '{}', headers: { 'X-Robots-Tag': 'noindex' } },
+    ],
   ]);
   return routes;
 }

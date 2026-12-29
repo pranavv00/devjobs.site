@@ -141,6 +141,64 @@ test('an unsaved job can be undone with its status, and unknown statuses survive
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   expect(Object.values(await statuses())).not.toContain('later-column');
 });
+test('saved jobs that are no longer listed are marked on the board', async ({ page, context }) => {
+  const LIST = '**/saved/open-jobs.json';
+  await page.goto('/jobs');
+  const toggle = page.locator('[data-job-row]').first().locator('[data-save-toggle]');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  const board = page.locator('[data-saved-board]');
+  const rows = board.locator('[data-job-row]');
+  const row = rows.first();
+  const closed = page.locator('[data-saved-closed]');
+
+  // The real list: a job just saved from the listings is open, so nothing is marked.
+  await page.goto('/saved');
+  await expect(board).toHaveAttribute('data-listings-checked', '');
+  await expect(row).not.toHaveAttribute('data-archived');
+  await expect(closed).toHaveCount(0);
+  const firstId = await row.getAttribute('data-job-id');
+
+  // The job has left the listings: marked Archived, with a note under the board.
+  await page.route(LIST, (route) => route.fulfill({ json: { ids: ['x'] } }));
+  await page.reload();
+  await expect(row).toHaveAttribute('data-archived', 'true');
+  await expect(row.getByText('Archived', { exact: true })).toBeVisible();
+  await expect(closed).toContainText('1 saved job is no longer listed on DevJobs.');
+
+  // A failed or empty download marks nothing: no mark beats a wrong one.
+  for (const fulfil of [{ status: 500 }, { json: { ids: [] } }]) {
+    await page.unroute(LIST);
+    await page.route(LIST, (route) => route.fulfill(fulfil));
+    const served = page.waitForResponse(LIST);
+    await page.reload();
+    await served;
+    await expect(row).toBeVisible();
+    await expect(board).not.toHaveAttribute('data-listings-checked');
+    await expect(row).not.toHaveAttribute('data-archived');
+    await expect(closed).toHaveCount(0);
+  }
+
+  // A job saved later, here in another tab, is checked against a fresh download, never against
+  // the list the board already has (which may predate it, e.g. from before a deploy).
+  await page.unroute(LIST);
+  let downloads = 0;
+  await page.route(LIST, (route) =>
+    ++downloads === 1 ? route.fulfill({ json: { ids: [firstId] } }) : route.fallback(),
+  );
+  await page.reload();
+  await expect(board).toHaveAttribute('data-listings-checked', '');
+  const other = await context.newPage();
+  await other.goto('/jobs');
+  const next = other.locator('[data-job-row]').nth(1).locator('[data-save-toggle]');
+  await next.click();
+  await expect(next).toHaveAttribute('aria-pressed', 'true');
+  await other.close();
+  await expect(rows).toHaveCount(2);
+  await expect.poll(() => downloads).toBe(2);
+  await expect(board.locator('[data-archived]')).toHaveCount(0);
+  await expect(closed).toHaveCount(0);
+});
 test('corrupt storage and blocked writes do not crash the interface', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('savedJobs', '{bad');

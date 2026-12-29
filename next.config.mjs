@@ -95,6 +95,7 @@ const config = {
       // Machine-readable JSON is for programs, never search results.
       { source: '/api/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] },
       { source: '/matches/jobs.json', headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] },
+      { source: '/saved/open-jobs.json', headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] },
     ];
   },
 };

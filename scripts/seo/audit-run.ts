@@ -694,6 +694,7 @@ export async function runAudit(
     openapiUrl,
     `${CANONICAL_ORIGIN}/api/jobs?limit=100`,
     `${CANONICAL_ORIGIN}/matches/jobs.json`,
+    `${CANONICAL_ORIGIN}/saved/open-jobs.json`,
   ]) {
     const page = await get(url);
     if (page.status === 200 && !/noindex/i.test(page.xRobotsTag ?? ''))
