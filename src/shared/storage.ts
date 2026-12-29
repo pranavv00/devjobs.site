@@ -45,12 +45,15 @@ function storedStatuses(): Record<string, string> {
     ),
   );
 }
-function validateStatuses(value: unknown): Record<string, JobStatus> {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (Object.fromEntries(
-        Object.entries(value).filter(([, status]) => STATUS_VALUES.includes(status as JobStatus)),
-      ) as Record<string, JobStatus>)
-    : {};
+export function validateStatuses(value: unknown): Record<string, JobStatus> {
+  // IDs such as "constructor" must default to Saved on the board and in CSV exports.
+  const statuses: Record<string, JobStatus> = Object.create(null);
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const [id, status] of Object.entries(value)) {
+      if (STATUS_VALUES.includes(status as JobStatus)) statuses[id] = status as JobStatus;
+    }
+  }
+  return statuses;
 }
 export function writeStorage(key: StorageKey, value: unknown): boolean {
   try {
@@ -159,12 +162,41 @@ export function toggleSaved<S extends string>(
   job: JobSummary,
 ): { jobs: JobSummary[]; statuses: Record<string, S> } | null {
   if (current.some((j) => j.id === job.id)) {
-    const rest = { ...statuses };
-    delete rest[job.id];
+    const rest = Object.hasOwn(statuses, job.id) ? { ...statuses } : statuses;
+    if (rest !== statuses) delete rest[job.id];
     return { jobs: current.filter((j) => j.id !== job.id), statuses: rest };
   }
   if (current.length >= MAX_SAVED_JOBS) return null;
   return { jobs: [...current, job], statuses };
+}
+
+/**
+ * Publish a single change to this tab after both writes succeed. localStorage has no
+ * transactions, so try to put the exact previous list back if the status write fails.
+ */
+export function persistSavedChange(jobs: JobSummary[], statuses?: Record<string, string>): boolean {
+  if (!statuses) return writeStorage('savedJobs', jobs);
+  try {
+    const storage = window.localStorage;
+    const previous = storage.getItem('savedJobs');
+    const serialized = JSON.stringify(jobs);
+    storage.setItem('savedJobs', serialized);
+    try {
+      storage.setItem('jobStatuses', JSON.stringify(statuses));
+      return true;
+    } catch {
+      // Avoid reverting a newer list written by another tab.
+      if (storage.getItem('savedJobs') === serialized) {
+        if (previous === null) storage.removeItem('savedJobs');
+        else storage.setItem('savedJobs', previous);
+      }
+      return false;
+    } finally {
+      window.dispatchEvent(new Event(EVENT));
+    }
+  } catch {
+    return false;
+  }
 }
 
 /** A job just unsaved, with what Undo needs to put it back exactly where it was. */
@@ -230,9 +262,8 @@ export function undoRemove(): 'ok' | 'full' | 'storage' {
   const statuses = storedStatuses();
   const next = restoreRemoved(savedSnapshot(), statuses, lastRemoved);
   if (!next) return 'full';
-  if (!writeStorage('savedJobs', next.jobs)) return 'storage';
-  // Best effort, as in toggleSave: the job is back even if the status write fails.
-  if (next.statuses !== statuses) writeStorage('jobStatuses', next.statuses);
+  if (!persistSavedChange(next.jobs, next.statuses !== statuses ? next.statuses : undefined))
+    return 'storage';
   setLastRemoved(null);
   return 'ok';
 }
@@ -278,9 +309,11 @@ export function useSavedJobs() {
       index < 0 && lastRemoved && lastRemoved.job.id === job.id
         ? restoreRemoved(current, statuses, lastRemoved)
         : toggleSaved(current, statuses, job);
-    if (!next || !writeStorage('savedJobs', next.jobs)) return false;
-    // Best effort: the job is already saved or removed even if this write fails.
-    if (next.statuses !== statuses) writeStorage('jobStatuses', next.statuses);
+    if (
+      !next ||
+      !persistSavedChange(next.jobs, next.statuses !== statuses ? next.statuses : undefined)
+    )
+      return false;
     if (index >= 0) {
       // Keep the stored copy (it may hold fields this page's copy lacks) for Undo.
       // hasOwn: an id like "constructor" must not pick up an inherited value.
