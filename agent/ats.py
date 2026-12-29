@@ -2,7 +2,7 @@
 
 Why these and not others (research notes and links: docs/SCRAPER.md, "Employer ATS boards"):
 - The three APIs are public, need no account or key, and return every currently published job of
-  one employer in a single JSON response. Their robots.txt allow the paths used here.
+  one employer in a single JSON response. See docs/SCRAPER.md for API host robots checks.
 - Workable is deliberately absent: Workable's help center tells employers that third-party copies
   of their jobs are made without their consent and to ask those sites to remove them.
 
