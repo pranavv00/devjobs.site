@@ -262,6 +262,12 @@ export function locationLabel(location: string, place: ParsedLocation, capped = 
   return fitLabel(items);
 }
 
+/**
+ * Older scraper runs kept at most this many list entries, so a country list this long may be cut
+ * short (enrich.ts marks such labels "40+ countries"; related-jobs.ts treats them as unknown).
+ */
+export const SOURCE_LIST_CAP = 40;
+
 const MAX_LABEL = 40;
 /** "A, B, C" when short; else "A, B +N", "A +N", finally an ellipsis. */
 function fitLabel(items: string[]): string {
