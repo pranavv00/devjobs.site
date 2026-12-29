@@ -75,7 +75,8 @@
   font-size: var(--text-xs);
   color: var(--color-ink-3);
 }
-@media (min-width: 64rem) {
+/* Tighter rows for a mouse only: a landscape iPad is 64rem wide but still needs 44px targets. */
+@media (min-width: 64rem) and (pointer: fine) {
   .option {
     min-height: 2.125rem;
   }
@@ -118,10 +119,12 @@
   border-bottom: 1px solid var(--color-rule);
   scrollbar-width: thin;
 }
-@media (min-width: 64rem) {
+@media (min-width: 64rem) and (pointer: fine) {
   .moreSummary {
     min-height: 2.125rem;
   }
+}
+@media (min-width: 64rem) {
   /* In the sticky sidebar a long tail scrolls in place; in the mobile sheet it flows. */
   .moreOptions {
     max-height: 18rem;
