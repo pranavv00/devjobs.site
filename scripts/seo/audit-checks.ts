@@ -3,7 +3,7 @@
  * and returns findings; none of them performs I/O, so every one is unit-tested against small
  * fixtures (tests/seo-audit.test.ts).
  */
-import { SITE_URL } from '../../src/shared/seo';
+import { AI_AGENTS, SITE_URL } from '../../src/shared/seo';
 import { hasType, isNoindex, jsonLdNodes, type PageFacts } from './audit-html';
 import { isAllowed, parseRobots } from './audit-robots';
 import { decodeXmlText, parseSitemapXml, type SitemapEntry } from './sitemap';
@@ -516,7 +516,29 @@ export function checkRobotsTxt(
     out.push(finding('error', 'robots.groups', 'No "User-agent: *" group', url));
   if (!robots.sitemaps.includes(options.sitemapUrl))
     out.push(finding('error', 'robots.sitemap', `Does not name ${options.sitemapUrl}`, url));
-  for (const agent of options.agents ?? ['Googlebot', 'Bingbot', '*']) {
+  // Named agent groups replace the wildcard group. A permissive wildcard alone proves little.
+  const agents = options.agents ?? [
+    'Googlebot',
+    'Bingbot',
+    '*',
+    ...AI_AGENTS.filter(({ ua }) => ua).map(({ token }) => token),
+  ];
+  for (const agent of agents) {
+    const inaccessible = [
+      new URL(options.sitemapUrl).pathname,
+      '/llms.txt',
+      '/insights.md',
+      '/api/openapi.json',
+    ].filter((path) => !isAllowed(robots, agent, path));
+    if (inaccessible.length)
+      out.push(
+        finding(
+          'error',
+          'robots.blocks-discovery',
+          `${agent} may not fetch ${inaccessible.join(', ')}`,
+          url,
+        ),
+      );
     const blocked = options.sitemapUrls.filter((loc) => {
       const parsed = new URL(loc);
       return !isAllowed(robots, agent, `${parsed.pathname}${parsed.search}`);

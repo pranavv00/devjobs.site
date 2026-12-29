@@ -378,6 +378,7 @@ test('robots.txt: public pages crawlable, searches and API permutations not, age
       '/remote-jobs/react',
       '/feed.xml',
       '/llms.txt',
+      '/insights.md',
       '/api/openapi.json',
     ])
       assert.ok(isAllowed(robots, agent, path), `${agent} may fetch ${path}`);
