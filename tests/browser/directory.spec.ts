@@ -400,6 +400,36 @@ test('touch screens: 16px form text (no iOS zoom) and 44px filter rows on a land
   await desktop.close();
 });
 
+test('opening a job shows a progress bar on the clicked row until the page arrives', async ({
+  page,
+}) => {
+  // LinkPending.tsx: job links skip prefetching, so the click itself must show that it registered.
+  await page.goto('/jobs');
+  const row = page.locator('[data-job-row]').first();
+  const href = await row.locator('h3 a').getAttribute('href');
+  // A click before hydration is a plain page load with no client navigation to watch, so wait
+  // until React has attached to the link (it adds `__reactProps$…` keys to hydrated elements).
+  await page.waitForFunction(
+    (link) => Object.keys(link!).some((key) => key.startsWith('__reactProps')),
+    await row.locator('h3 a').elementHandle(),
+  );
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  // Hold the client navigation's data request (Next sends an `rsc` header) for that job.
+  await page.route(`**${href}*`, async (route) => {
+    if (route.request().headers()['rsc']) await held;
+    await route.continue();
+  });
+  const bar = row.locator('[data-link-pending]');
+  await expect(bar).toHaveCount(0);
+  await row.locator('h3 a').click();
+  await expect(bar).toHaveCount(1);
+  await expect(bar).toHaveCSS('opacity', '1');
+  release();
+  await expect(page).toHaveURL(new RegExp(`${href}$`));
+  await expect(page.locator('h1')).toBeVisible();
+});
+
 test('directory: minimum pay filter narrows to stated annual USD pay and shows a chip', async ({
   page,
 }) => {
