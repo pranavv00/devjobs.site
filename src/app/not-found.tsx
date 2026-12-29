@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { FileQuestion } from 'lucide-react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ButtonLink } from '@/components/ui/Button';
@@ -17,6 +18,16 @@ const PLACES = [
   { href: '/saved', label: 'Your saved jobs', description: 'Kept in this browser' },
   { href: '/matches', label: 'Jobs for your skills', description: 'Matched in your browser' },
 ];
+
+/**
+ * Without this the 404 page inherits the root layout's home-page title and its `index, follow`
+ * robots tag, which then sits next to the `noindex` Next adds for 404 responses: screen readers
+ * announce the home title on an error page and crawlers get two conflicting directives.
+ */
+export const metadata: Metadata = {
+  title: 'Page not found',
+  robots: { index: false, follow: true },
+};
 
 export default function NotFound() {
   return (
