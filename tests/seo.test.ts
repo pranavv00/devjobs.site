@@ -63,6 +63,7 @@ import type { Job } from '../src/shared/jobs';
 import {
   AI_AGENTS,
   CONTENT_SIGNAL,
+  collectionSchema,
   eligibleCountries,
   feedJobs,
   jobPageDescription,
@@ -101,6 +102,23 @@ const RAW = {
 };
 const make = (fields: Record<string, unknown> = {}): Job =>
   normalizeJobs([{ ...RAW, ...fields }], NOW)[0];
+
+test('collection markup excludes restricted and non-indexable jobs and renumbers visible items', () => {
+  const allowed = { ...job, role: 'frontend' };
+  const excluded = [
+    { ...allowed, source: 'Himalayas' },
+    { ...allowed, archived: true },
+    { ...allowed, role: undefined },
+    { ...allowed, allowSyndication: false },
+  ];
+  const schema = collectionSchema('Jobs', '/', [...excluded, allowed]);
+  assert.equal(schema.isPartOf['@id'], siteSchema['@id']);
+  assert.deepEqual(
+    schema.mainEntity?.itemListElement.map((item) => item.position),
+    [1],
+  );
+  assert.equal(collectionSchema('Jobs', '/', excluded).mainEntity, undefined);
+});
 
 test('JobPosting follows Google’s documented shape with only source facts', () => {
   const job = make({ valid_through: '2026-11-12T00:00:00Z' });
