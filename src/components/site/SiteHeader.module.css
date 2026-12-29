@@ -144,6 +144,15 @@
   border-bottom: 1px solid var(--color-rule);
   background: var(--color-bg);
   box-shadow: var(--shadow-overlay);
+  /*
+   * Seven 52px links need about 400px under the header. On a phone in landscape (375px tall) or
+   * at 400% zoom the last links would sit below the screen with no way to reach them, so the
+   * panel scrolls on its own. vh first for browsers without dvh; dvh tracks mobile toolbars.
+   */
+  max-height: calc(100vh - var(--header-height));
+  max-height: calc(100dvh - var(--header-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .menuLink {
   display: flex;
