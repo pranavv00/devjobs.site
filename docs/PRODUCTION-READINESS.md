@@ -14,6 +14,8 @@ Run `npm ci`, `npm run format:check`, `npm run check` and `npm run check:python`
 
 The live workflow checks every six hours. It fails when the catalog is empty, the jobs API has no sample result, the source timestamp is missing or invalid, or no listing was seen in a feed for 36 hours. A new build alone cannot reset that clock.
 
+The check also samples ten API listings. If every excerpt is empty, check the Worker’s detail assets and binding. On main, once the latest commit is an hour old, the check compares the public build SHA with that commit. If they differ, check the Workers Builds queue and last successful deployment before retrying. For an immediate comparison from an up-to-date checkout run `EXPECTED_COMMIT="$(git rev-parse origin/main)" node scripts/check-freshness.mjs`.
+
 Compare `snapshotAt` with `builtAt` and the latest successful refresh. A newer Git snapshot than the public one points to a deployment delay. A stale Git snapshot calls for checking the refresh logs and the `scrape-report` artifact. Inspect each source separately because one healthy feed can keep the global timestamp current. Respect source backoff times and robots restrictions. A missing confirmation alone cannot prove a job closed.
 
 ## Release observations on December 14, 2026
