@@ -78,7 +78,10 @@ Headings use `text-wrap: balance` and paragraphs use `text-wrap: pretty`. Prose 
 - Spacing follows a 4 px scale (`--space-1` to `--space-24`). `--section-gap` sets the vertical
   rhythm between sections.
 - `--page-max` is 78rem and `--gutter` is fluid.
-- `--tap` is 2.75rem: every control is at least 44 px tall below 48rem.
+- `--tap` is 2.75rem: every control is at least 44 px tall below 48rem. Wider layouts may tighten
+  rows only when the main pointer is a mouse (`pointer: fine`), so a landscape iPad keeps 44 px.
+- Form controls use 16 px text on any touch screen (`any-pointer: coarse`), because iOS Safari
+  zooms into smaller text on focus.
 - Breakpoints, in rem: 40 (rows stop stacking), 48 (tablet), 64 (sidebars and split sections) and
   80 (wide boards).
 - The job row uses a container query (`job-row`) rather than viewport width, so it works in narrow
