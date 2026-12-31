@@ -201,6 +201,31 @@ export function legacyJobSlug(job: Pick<JobSummary, 'title' | 'company'>): strin
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
 }
+/**
+ * Characters that belong to a word, for whole-word matching, written as the inside of a regex
+ * character class. A term only matches when the characters right before and after it are NOT one
+ * of these. In order:
+ * - a-z and 0-9 (the pattern is case-insensitive, so A-Z too);
+ * - accented Latin letters: ª º, À-Ö, Ø-ö, ø-ɏ (Latin-1 and Latin Extended-A/B, e.g. é ô ß ł ı)
+ *   and Ḁ-ỿ (Latin Extended Additional, e.g. Vietnamese ế);
+ * - combining accents U+0300-U+036F, for text stored as "e" + a separate accent. U+0345 is left
+ *   out on purpose: it is a Greek mark and would make Greek iota a word character.
+ *
+ * Why not just a-z0-9: accented letters then counted as word breaks, so the one-letter skills
+ * matched inside country names. Searching "c" returned every listing open to "Côte d'Ivoire" (the
+ * "C" before "ô") and "r" every listing open to "Réunion"; "union" matched "Réunion" too.
+ *
+ * For plain ASCII text this is the same set as before, so nothing changes there. Other scripts
+ * (Greek, Cyrillic, Thai, CJK...) and emoji are deliberately left as they were, not word
+ * characters, so a term next to them or inside them keeps matching.
+ *
+ * Why explicit ranges and not \p{Script=Latin} with the "u" flag: that reads nicer, but V8 takes
+ * about 0.37 ms to compile each new pattern with it, against 0.06 ms with these ranges and 0.03 ms
+ * with plain a-z0-9 (Node 22, Dec 31 2026). A pattern is compiled once per distinct search word
+ * (termCache), and /jobs has a 10 ms CPU budget per request on the Worker.
+ */
+const WORD_CHARS =
+  'a-z0-9\\u00aa\\u00ba\\u00c0-\\u00d6\\u00d8-\\u00f6\\u00f8-\\u024f\\u1e00-\\u1eff\\u0300-\\u0344\\u0346-\\u036f';
 // Compiled once per distinct term; matching runs per job × term on every filter call.
 const termCache = new Map<string, RegExp>();
 function termPattern(term: string): RegExp | undefined {
@@ -208,7 +233,8 @@ function termPattern(term: string): RegExp | undefined {
   if (!pattern) {
     const escaped = term.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (!escaped) return undefined;
-    pattern = new RegExp(`(?:^|[^a-z0-9])${escaped}(?=$|[^a-z0-9+#])`, 'i');
+    // "+" and "#" after the term also block a match, so "C" does not match "C++" or "C#".
+    pattern = new RegExp(`(?:^|[^${WORD_CHARS}])${escaped}(?=$|[^${WORD_CHARS}+#])`, 'i');
     if (termCache.size >= 512) termCache.clear();
     termCache.set(term, pattern);
   }
