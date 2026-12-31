@@ -4,6 +4,7 @@
 # Rule throughout: never invent a fact. Unknown dates, salary parts and countries stay "" or [].
 import math
 import re
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from html import escape, unescape
@@ -265,6 +266,64 @@ def applicant_countries(location):
     return list(dict.fromkeys(countries)) if countries and all(countries) else []
 
 
+# First line of a We Work Remotely description, e.g. "Headquarters: Remote, US". Imported listings
+# put the job's own location there. Hand-posted ones follow it with "<br/><strong>URL:</strong>" and
+# name the company's office, so [^<]+ leaves those out on purpose. No \s* beside the group: it can
+# match spaces too, and the overlap made a long run of them take minutes.
+WWR_HEADQUARTERS = re.compile(r"\s*<p>\s*<strong>\s*Headquarters:\s*</strong>([^<]+)</p>", re.I)
+# Wording that does not limit applicants to the place named: an office beside remote work ("London
+# or Remote"), an exclusion ("outside US"), an open list, a time zone, a preference. The state
+# names end in or double as a country's name, which the site (src/shared/locations.ts) misreads.
+WWR_UNLIMITED = re.compile(
+    r"\b(?:hybrid|worldwide|world|row|international|global|globally|anywhere|elsewhere|more|others?|etc"
+    r"|not|non|no|partially|outside|except|excl\w*|ex|mostly|primarily|ideally|prefer\w*|overlap|countries"
+    r"|work from home|utc|gmt|time|timezones?|tz|hours|hrs|remote[- ](?:first|friendly)"
+    r"|new mexico|(?:western|south) australia|georgia|jersey)\b"
+    r"|\bremote\s*,?\s*(?:or|and)\b|\bremote\s*[/&+]|(?:\b(?:or|and)\b|[/&+])\s*(?:fully\s+)?remote\W*(?:;|$)", re.I)
+# Places the site reads, as site_words spells them. tests/locations.test.ts checks every word here
+# against the site's parser, including the names taken from COUNTRIES.
+WWR_PLACES = re.compile(r"\b(?:%s)\b" % "|".join([
+    *COUNTRIES, "turkiye", "bulgaria", "costa rica", "emea", "apac", "latam", "europe", "asia", "africa", "americas",
+    "north america", "latin america", "southeast asia"]))
+
+
+def site_words(value):
+    """The words the site matches place names on: src/shared/locations.ts drops "or", then normalizePhrase."""
+    value = re.sub(r"\bor\b", " ", value, flags=re.A | re.I)
+    value = re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFKD", value)).lower()
+    value = re.sub(r"\b([a-z])\.([a-z])\.(?:([a-z])\.?)?", r"\1\2\3", value, flags=re.A)  # u.s. -> us
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", value).split())
+
+
+def wwr_location(location, description):
+    """Where a We Work Remotely job is really open, when its feed only says "Anywhere in the World".
+
+    The feed's region is often that default while the listing itself says "Remote, US". The parts of
+    that line that say "remote" become the location; a "City, Country" part beside them is an office,
+    not a limit on applicants. The feed's value stays whenever the line is not clearly a limit: no
+    remote part, wording from WWR_UNLIMITED, a part that may be more countries ("United States;
+    Remote - Canada"), or a remote part naming no place the site reads ("Remote", "Maryland Remote").
+    Showing such a listing as worldwide is what the site did before; a place the site cannot read
+    would hide it from every country filter.
+    """
+    if location != "Anywhere in the World":
+        return location
+    match = WWR_HEADQUARTERS.match(description)
+    line = " ".join(text(match[1]).split()) if match else ""
+    # "Unites States" was a real listing's typo; left alone, the site would read only its other country.
+    line = re.sub(r"\bUnites States\b", "United States", line, flags=re.I)
+    # 300 characters is where lifecycle.tombstone trims a location; a longer line is prose, not a place.
+    if len(line) > 300 or WWR_UNLIMITED.search(line) or WWR_UNLIMITED.search(site_words(line)):
+        return location
+    parts = [part.strip() for part in line.split(";") if part.strip()]
+    remote = [part for part in parts if re.search(r"\bremote\b", part, re.I)]
+    # An office is a city with its region or country: a comma, and more than place names.
+    offices = ["," in part and WWR_PLACES.sub("", site_words(part)).strip() for part in parts if part not in remote]
+    if not remote or not all(offices) or not all(WWR_PLACES.search(site_words(part)) for part in remote):
+        return location
+    return "; ".join(dict.fromkeys(remote))
+
+
 EMPLOYMENT_TYPES = {
     "full time": "FULL_TIME", "fulltime": "FULL_TIME", "vollzeit": "FULL_TIME",
     "part time": "PART_TIME", "parttime": "PART_TIME", "teilzeit": "PART_TIME",
@@ -351,6 +410,8 @@ def normalize_job(source, *, title, company, url, description="", posted_at="", 
     now = now or datetime.now(timezone.utc)
     description = clean_html(description)
     location = text(fields.pop("location", ""))
+    if source == "WeWorkRemotely":
+        location = wwr_location(location, description)
     job = {
         "title": text(title), "company": text(company), "url": safe_url(url), "source": source,
         "description": description, "posted_at": parse_relative_date(posted_at, now=now),
