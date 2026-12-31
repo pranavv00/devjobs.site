@@ -129,6 +129,10 @@ def parse_relative_date(value, now=None, allow_future=False):
         return ""
 
 
+# An HTML-encoded opening block tag, as found in descriptions a feed encoded ("&lt;div class=...").
+ENCODED_BLOCK_TAG = r"&lt;(?:p|div|h[1-6]|ul)\b"
+
+
 # Produces the description HTML the site renders: only the `allowed` tags below, all attributes
 # removed (so no links or images); other tags are unwrapped and keep their text. Input without any
 # tags is turned into <p> paragraphs split on blank lines. Also re-run on stored descriptions by
@@ -136,9 +140,27 @@ def parse_relative_date(value, now=None, allow_future=False):
 def clean_html(value):
     if not isinstance(value, str) or not value:
         return ""
-    # A few feeds HTML-encode their entire descriptions. Decode before sanitizing.
-    if not re.search(r"<[a-zA-Z][^>]*>", value) and re.search(r"&lt;(?:p|div|h[1-6]|ul)\b", value):
-        value = unescape(value)
+    # A few feeds HTML-encode their descriptions ("&lt;p&gt;About us&lt;/p&gt;"). Decode once
+    # before sanitizing, in two cases only:
+    # 1. The value has no real tag at all and contains an encoded block tag: decode all of it.
+    # 2. The value starts with encoded markup and a real tag comes later: decode only the part
+    #    before that first real tag. This is Arbeitnow, which appends one real
+    #    "<p>Find Jobs in ... on Arbeitnow</p>" to an encoded description. That real tag used to
+    #    switch decoding off, so the job page showed the raw "<div class=...><p>" source.
+    # Everything from the first real tag on is never decoded. So real HTML that quotes tags as text
+    # ("<p>Use &lt;h1&gt; to &lt;h6&gt;</p>", a code sample in a take-home task) keeps them as
+    # text, and a stored description re-cleaned by main.merge_jobs is not decoded a second time:
+    # after the first pass it starts with a real tag.
+    real_tag = re.search(r"<[a-zA-Z][^>]*>", value)
+    if not real_tag:
+        if re.search(ENCODED_BLOCK_TAG, value):
+            value = unescape(value)
+    else:
+        encoded_part = value[:real_tag.start()]
+        # It must open with an encoded block tag and close one too ("&lt;/"): a sentence that
+        # merely begins with a quoted tag name is not encoded markup.
+        if re.match(r"\s*" + ENCODED_BLOCK_TAG, encoded_part) and "&lt;/" in encoded_part:
+            value = unescape(encoded_part) + value[real_tag.start():]
     soup = BeautifulSoup(value, "html.parser")
     if not soup.find():
         soup = BeautifulSoup("".join(f"<p>{escape(p.strip()).replace(chr(10), '<br/>')}</p>"
