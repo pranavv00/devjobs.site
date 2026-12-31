@@ -2,10 +2,10 @@ import Link from 'next/link';
 import { toSummary } from '@/shared/catalog';
 import { pageStats } from '@/shared/hub-copy';
 import {
+  advertisesFeed,
   directAnswer,
   factRows,
   feedPath,
-  hasFeed,
   hubRegistry,
   methodNote,
   pageDescription,
@@ -86,7 +86,8 @@ export function HubLanding({ page }: { page: HubPage }) {
         title={names.h1}
         lede={<span data-direct-answer="">{answer}</span>}
       >
-        {hasFeed(page) && (
+        {/* advertisesFeed, not hasFeed: no link to a feed that has no items (hub-registry.ts). */}
+        {advertisesFeed(page) && (
           <HeaderLinks>
             <FeedLink href={feedPath(page)} label={names.h1} />
           </HeaderLinks>
