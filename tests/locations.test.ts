@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   COUNTRIES,
   countryByCode,
@@ -60,6 +61,18 @@ const CASES: [string, string[], string[], boolean][] = [
   ['USA, Canada, USA timezones', ['US', 'CA'], [], false],
   ['Americas, LATAM, Canada, USA timezones', ['CA'], ['americas', 'latin-america'], false],
   ['Paris, France', ['FR'], [], false],
+  // Headquarters lines the scraper passes on for We Work Remotely (agent/normalize.py wwr_location).
+  ['Remote - US: Select locations', ['US'], [], false],
+  ['Remote Canada | Remote United States', ['CA', 'US'], [], false],
+  ['-REMOTE, BULGARIA-', ['BG'], [], false],
+  ['United States | Remote', ['US'], [], false],
+  ['USA - Denver, CO - Remote', ['US'], [], false],
+  ['Remote - Costa Rica', ['CR'], [], false],
+  ['APAC - Remote', [], ['apac'], false],
+  // Lines it leaves as the feed sent them, because no place is read here.
+  ['Maryland Remote', [], [], false],
+  ['AUS - Remote', [], [], false],
+  ['Remote - California', [], [], false],
   ['Holy See (Vatican City State), Jersey, Guernsey', ['VA', 'GG', 'JE'], [], false],
   ['Congo, Congo, The Democratic Republic of the, Chad', ['CG', 'CD', 'TD'], [], false],
   ['Virgin Islands, British, Virgin Islands, U.S.', ['VG', 'VI'], [], false],
@@ -71,6 +84,20 @@ const CASES: [string, string[], string[], boolean][] = [
 test('parser uses exact whole phrases and never expands regions', () => {
   for (const [text, countries, regions, worldwide] of CASES)
     assert.deepEqual(parseLocation(text), { countries, regions, worldwide }, text);
+});
+
+// The scraper replaces a We Work Remotely "Anywhere in the World" only with a line naming one of
+// these words. If the parser here read nothing in one, that listing would lose every country filter.
+test('every place the scraper accepts for We Work Remotely is one this parser reads', () => {
+  const source = readFileSync('agent/normalize.py', 'utf8');
+  const countries = [...source.matchAll(/"([^"]+)": "[A-Z]{2}"/g)].map((match) => match[1]);
+  const list = /\*COUNTRIES,([^\]]+)\]/.exec(source)?.[1] ?? '';
+  const others = [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  assert.ok(countries.length >= 59 && others.length >= 13, `${countries.length} ${others.length}`);
+  for (const word of [...countries, ...others]) {
+    const place = parseLocation(`Remote, ${word}`);
+    assert.ok(place.countries.length + place.regions.length > 0 && !place.worldwide, word);
+  }
 });
 
 test('eligibility merges source countries, records evidence, and keeps worldwide honest', () => {
