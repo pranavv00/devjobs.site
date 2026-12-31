@@ -25,6 +25,7 @@ import { isIndexableJob } from './indexability';
 import { sortJobs } from './jobs';
 import { COUNTRIES, countryByCode } from './locations';
 import { REGIONS, regionLabel, regionMembers, regionsOfCountry, relatedRegions } from './regions';
+import { canSyndicate } from './sources';
 import { salaryStats, TARGETED_MAX_COUNTRIES } from './stats';
 import { ROLE_INFO, TECH_LABELS, isEngineeringRole } from './vocabulary';
 import {
@@ -670,6 +671,22 @@ export function indexableHubPages(): HubPage[] {
 /** Indexable single-facet landing pages carry an RSS feed. */
 export function hasFeed(page: HubPage): boolean {
   return page.kind === 'landing' && page.indexable;
+}
+/**
+ * Whether a page links to its feed: the "RSS feed" link in its header and the
+ * `<link rel="alternate">` in its head.
+ *
+ * A feed only carries listings we may hand on (canSyndicate in sources.ts). A page whose listings
+ * all come from sources that do not allow republishing therefore has a valid feed with no items;
+ * on Dec 31 2026 that was India (142 jobs), Colombia, Chile and Peru. Those pages used to invite
+ * visitors and feed readers to subscribe to a feed that never shows a job.
+ *
+ * Deliberately separate from hasFeed: the feed URL itself keeps working for every page hasFeed
+ * accepts, so a reader that is already subscribed never gets a 404 when the mix of sources on a
+ * page changes at the next data refresh. Only the invitation to subscribe is withheld.
+ */
+export function advertisesFeed(page: HubPage): boolean {
+  return hasFeed(page) && page.jobs.some(canSyndicate);
 }
 
 /** Landing page for one facet, if it exists. */

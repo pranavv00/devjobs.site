@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import AxeBuilder from 'axe-core';
-import { hubRegistry } from '../../src/shared/hub-registry';
+import { advertisesFeed, hasFeed, hubRegistry } from '../../src/shared/hub-registry';
 import { canSyndicate } from '../../src/shared/sources';
 
 declare global {
@@ -199,4 +199,20 @@ test('home page browse note counts worldwide listings the way the browse counts 
   expect(source).toContain(
     `Country counts include only listings that name the country; ${worldwide.toLocaleString('en-US')} more are open worldwide.`,
   );
+});
+
+test('a landing page whose feed would be empty does not link to it', async ({ request }) => {
+  // Every listing on such a page comes from a source that may not be republished, so its feed has
+  // no items (advertisesFeed in hub-registry.ts). The catalog does not always contain one.
+  const emptyFeed = registry.landings.find((p) => hasFeed(p) && !advertisesFeed(p));
+  test.skip(!emptyFeed, 'no landing page with an empty feed in this catalog');
+  const source = await html(request, emptyFeed!.path);
+  // Neither the header "RSS feed" link nor <link rel="alternate"> points at the page feed...
+  expect(source).not.toContain(`/feeds${emptyFeed!.path}.xml`);
+  // ...the site-wide feed is still announced...
+  expect(source).toContain('/feed.xml');
+  // ...and the feed URL itself keeps working for anyone already subscribed.
+  const feed = await request.get(`/feeds${emptyFeed!.path}.xml`);
+  expect(feed.status()).toBe(200);
+  expect(await feed.text()).not.toContain('<item>');
 });

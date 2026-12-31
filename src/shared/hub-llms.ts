@@ -4,7 +4,7 @@ import { PAY_MIN_SAMPLE } from './hub-config';
 import { count, longDate, percent, shareOf, usd } from './hub-format';
 import { pageNames } from './hub-copy';
 import { marketStats, sourceRows } from './hub-insights';
-import { feedPath, hubRegistry } from './hub-registry';
+import { advertisesFeed, feedPath, hubRegistry } from './hub-registry';
 
 function marketFacts(): string[] {
   const registry = hubRegistry();
@@ -44,6 +44,8 @@ export function insightsMarkdown(): string {
 export function llmsTxt(): string {
   const registry = hubRegistry();
   const top = registry.landings.filter((page) => page.indexable).slice(0, 8);
+  // The example feed must be one that has items (advertisesFeed), not just the largest page.
+  const feedExample = registry.landings.find(advertisesFeed);
   const lines = [
     '# DevJobs',
     '',
@@ -69,7 +71,7 @@ export function llmsTxt(): string {
     '## Machine-readable',
     '',
     `- [Market snapshot in Markdown](${absoluteUrl('/insights.md')}): dated figures, definitions and citation link`,
-    `- [RSS feed](${absoluteUrl('/feed.xml')}): newest jobs; per-page feeds such as ${absoluteUrl(top[0] ? feedPath(top[0]) : '/feed.xml')}`,
+    `- [RSS feed](${absoluteUrl('/feed.xml')}): newest jobs; per-page feeds such as ${absoluteUrl(feedExample ? feedPath(feedExample) : '/feed.xml')}`,
     `- [JSON API](${absoluteUrl('/api/jobs')}): redistributable listings for applications and user requests`,
     `- [OpenAPI specification](${absoluteUrl('/api/openapi.json')}): parameters and response fields`,
     `- [Sitemap index](${absoluteUrl('/sitemap.xml')})`,

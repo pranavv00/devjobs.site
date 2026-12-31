@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import { pageMetadata } from '@/lib/metadata';
 import { SITE_URL, absoluteUrl, breadcrumbSchema } from '@/shared/seo';
 import {
+  advertisesFeed,
   feedPath,
-  hasFeed,
   hubConfig,
   pageDescription,
   pageNames,
@@ -22,7 +22,8 @@ export function hubMetadata(page: HubPage): Metadata {
       path: page.path,
       noindex: !page.indexable,
     }),
-    hasFeed(page) ? { href: feedPath(page), title: pageNames(page).h1 } : undefined,
+    // advertisesFeed, not hasFeed: a feed with no items is not announced (see hub-registry.ts).
+    advertisesFeed(page) ? { href: feedPath(page), title: pageNames(page).h1 } : undefined,
   );
 }
 
