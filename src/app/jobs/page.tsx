@@ -8,7 +8,7 @@ import {
   filtersFromParams,
   filtersToParams,
 } from '@/shared/jobs';
-import { facetCounts } from '@/shared/facets';
+import { countryStrictCounts, facetCounts } from '@/shared/facets';
 import { countryByCode } from '@/shared/locations';
 import { REGIONS, regionLabel } from '@/shared/regions';
 import { roleLabel, techLabel } from '@/shared/vocabulary';
@@ -150,9 +150,10 @@ export default async function JobsPage({ searchParams }: Props) {
   };
   if (filters.country) {
     const name = countryName(filters.country);
-    const named = counts.country[filters.country] ?? 0;
     place.selectedLabel = name;
-    place.strictCounts = { named, withWorldwide: named + counts.worldwide };
+    // Not `named + counts.worldwide`: that is 0 worldwide when a region and "Named only" are also
+    // set. countryStrictCounts explains the case and counts it correctly.
+    place.strictCounts = countryStrictCounts(catalog, filters, counts, now);
     place.strictNote = `Named: the listing lists ${name}. Worldwide: the listing says it is open anywhere; “Remote” alone does not count.`;
   } else if (filters.region) {
     const facet = counts.region[filters.region];

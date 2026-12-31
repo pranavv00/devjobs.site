@@ -277,3 +277,40 @@ function countFacets(
   }
   return { counts: result, matching };
 }
+
+/**
+ * The two counts on the "Named or worldwide" / "Named only" switch shown once a country is
+ * selected on /jobs: how many results each choice gives.
+ *
+ * `counts` must be `facetCounts(jobs, filters, now)` for the same arguments.
+ *
+ * Why this is not simply `named + counts.worldwide`: with a region selected too and "Named only"
+ * on (`country`, `region` and `strict` together), an explicitly worldwide listing fails both the
+ * country filter and the region filter. A listing that fails two filters is left out of every
+ * facet (see countFacets), so `counts.worldwide` is 0 there and "Named or worldwide" showed the
+ * same number as "Named only" (255 instead of 461 for Germany + Europe on Dec 31 2026).
+ *
+ * In that one case the worldwide listings are counted here directly: worldwide listings that pass
+ * every filter other than the place ones. That is exactly what the visitor gets on top of the
+ * named listings when they pick "Named or worldwide" (a worldwide listing passes the country and
+ * region filters once "Named only" is off). Only the worldwide listings are tested (about 200 of
+ * 5,000), so this costs a fraction of a millisecond; a second facetCounts pass would cost several,
+ * and /jobs has a 10 ms CPU budget. Every other case uses `counts` as before.
+ */
+export function countryStrictCounts(
+  jobs: CatalogJob[],
+  filters: JobFilters,
+  counts: FacetCounts,
+  now = Date.now(),
+): { named: number; withWorldwide: number } {
+  const named = filters.country ? (counts.country[filters.country] ?? 0) : 0;
+  let worldwide = counts.worldwide;
+  if (filters.strict && filters.region) {
+    const others = Object.values(
+      compileFilters({ ...filters, country: undefined, region: undefined, strict: undefined }, now),
+    );
+    worldwide = 0;
+    for (const job of jobs) if (job.worldwide && others.every((passes) => passes(job))) worldwide++;
+  }
+  return { named, withWorldwide: named + worldwide };
+}
