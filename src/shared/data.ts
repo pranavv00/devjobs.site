@@ -81,6 +81,23 @@ export function plainText(value: string): string {
     .replace(/\n\s*\n\s*\n/g, '\n\n')
     .trim();
 }
+/**
+ * A pay label that repeats one amount as a range, shown once:
+ * "USD 5 – 5 / hour" → "USD 5 / hour", "40 – 40 (currency not provided) / hour" → "40 (currency …".
+ *
+ * Why here: the scraper wrote these labels when a source sent the same minimum and maximum
+ * (agent/normalize.py salary_details, fixed in the same change). A stored listing keeps its old
+ * label until its feed sends it again, which for most never happens before it ages out (up to 30
+ * days), so the snapshot is also tidied when the site reads it. The label is printed as is on the
+ * job page.
+ *
+ * Only an exact repeat right at the start of a scraper-written label is collapsed (optional
+ * currency code, amount, " – ", the same amount). Real ranges ("USD 5 – 50"), free text from a
+ * source and structured pay (salary_min / salary_max) are left untouched.
+ */
+export function singleAmountLabel(label: string): string {
+  return label.replace(/^((?:[A-Z]{3} )?)([\d,.]+) – \2(?= |$)/, '$1$2');
+}
 export function safeUrl(value: unknown): string {
   try {
     const url = new URL(string(value));
@@ -184,7 +201,9 @@ export function normalizeJobs(input: unknown, now = Date.now()): Job[] {
         posted_at,
         ...(!publication && update ? { dateKind: 'updated' as const } : {}),
         salary:
-          salaryDetails && hasOutlierAnnualUsd(salaryDetails) ? '' : plainText(string(raw.salary)),
+          salaryDetails && hasOutlierAnnualUsd(salaryDetails)
+            ? ''
+            : singleAmountLabel(plainText(string(raw.salary))),
         location,
         description,
         excerpt: (plainText(string(raw.source_excerpt)) || description)

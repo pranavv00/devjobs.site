@@ -316,7 +316,16 @@ def salary_details(minimum=None, maximum=None, currency="", period=""):
     period = periods.get(text(period).lower(), "")
     def display(amount):
         return f"{amount:,.2f}".rstrip("0").rstrip(".")
-    amount = f"{display(minimum)} – {display(maximum)}" if minimum and maximum else (f"From {display(minimum)}" if minimum else f"Up to {display(maximum)}")
+    if minimum and maximum:
+        # A source that sends the same number for both bounds means one fixed amount. Show it once:
+        # the label is printed as is on the job page, and "USD 5 – 5 / hour" read like a mistake.
+        # salary_min and salary_max below still carry both bounds, so structured pay is unchanged.
+        # Labels already stored the old way are tidied on the site: singleAmountLabel in data.ts.
+        # Compared as displayed, so two bounds that only differ past the second decimal count too.
+        low, high = display(minimum), display(maximum)
+        amount = low if low == high else f"{low} – {high}"
+    else:
+        amount = f"From {display(minimum)}" if minimum else f"Up to {display(maximum)}"
     label = f"{currency} {amount}".strip() if currency else f"{amount} (currency not provided)"
     label += f" / {period.lower()}" if period else " (pay period not provided)"
     return {"salary": label, "salary_min": minimum, "salary_max": maximum, "salary_currency": currency, "salary_period": period}
