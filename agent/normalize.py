@@ -14,9 +14,23 @@ from bs4 import BeautifulSoup, NavigableString, Tag
 from agent.config import MAX_DESCRIPTION_CHARACTERS
 
 
+# html.parser on some Python versions (3.12.3 is one; the refresh workflow runs 3.12) drops an "&"
+# that is followed by exactly one letter at the very end of the input: it takes "&D" for the start
+# of an entity. "VP of R&D" was stored as "VP of RD", "AT&T" as "ATT", a "Q&A" category as "QA".
+# Newer versions keep the "&".
+LONE_TRAILING_AMPERSAND = re.compile(r"&(?=[A-Za-z]\Z)")
+
+
 # HTML to plain text. Non-strings become "", so a numeric field passed through text() is dropped.
+#
+# The one "&" described above is written as "&amp;" before parsing, so every Python version reads
+# it as a plain ampersand. Nothing else about the input is touched: values that do not end in "&"
+# plus one letter are parsed exactly as before. Sources that already send "R&amp;D", and
+# ats.plain(), which escapes plain-text API fields, never end that way and are unaffected.
 def text(value):
-    return BeautifulSoup(value, "html.parser").get_text(" ", strip=True) if isinstance(value, str) else ""
+    if not isinstance(value, str):
+        return ""
+    return BeautifulSoup(LONE_TRAILING_AMPERSAND.sub("&amp;", value), "html.parser").get_text(" ", strip=True)
 
 
 TAG_LIMIT = 40
