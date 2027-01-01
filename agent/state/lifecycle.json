@@ -1,10 +1,10 @@
 {
   "hosts": {
     "www.arbeitnow.com": {
-      "backoff_until": "2027-01-01T05:12:15.846323+00:00",
+      "backoff_until": "2027-01-02T05:36:41.199346+00:00",
       "reason": "429 Too Many Requests"
     }
   },
-  "last_run_at": "2026-12-31T19:33:38.184658+00:00",
+  "last_run_at": "2027-01-01T05:36:41.199346+00:00",
   "version": 1
 }
